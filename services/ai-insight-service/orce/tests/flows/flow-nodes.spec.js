@@ -117,9 +117,15 @@ async function gate(file, id, roles, env) {
         env: Object.assign({ AI_INSIGHT_RATE_LIMIT__ENABLED: "false" }, env || {}),
         globalCtx: new Map(),
         msg: { req: { headers: { ...SCOPE }, query: {}, params: {} }, headers: { ...SCOPE }, payload: {},
-            identity: { sub: "subject-" + roles.join("-"), roles }, authRejected: false },
+            identity: { sub: "subject-" + roles.join("-"), roles, purpose: ["ai_insight"], org_did: "did:web:facis.city.example" },
+            authRejected: false,
+            // test hook for the OPA gate (mirrors _authJwks in the verifier): allow everything
+            _opaClient: async (p, b) => ({ status: 200, body: { result: { allow: true, reason: "ok", columns: (b.input && b.input.columns) || [] } } }),
+        },
     });
-    const outs = Array.isArray(r.result) ? r.result : [r.result];
+    // sync deny paths return the array; the allow path is async and sends [msg, null, null]
+    const outs = r.result != null ? (Array.isArray(r.result) ? r.result : [r.result])
+        : (Array.isArray(r.sent[0]) ? r.sent[0] : [r.sent[0]]);
     const denied = outs.find((m) => m && m.statusCode === 403);
     return denied ? { decision: "forbidden", detail: denied.payload && denied.payload.detail } : { decision: "ok" };
 }
