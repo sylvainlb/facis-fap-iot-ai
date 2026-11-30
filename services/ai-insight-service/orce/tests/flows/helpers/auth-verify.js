@@ -60,9 +60,14 @@ async function verifyBearer(options = {}) {
         if (audience) opts.audience = audience;
         const verified = await jose.jwtVerify(token, key, opts);
         const claims = verified.payload;
-        const roles = (claims.realm_access && Array.isArray(claims.realm_access.roles))
-            ? claims.realm_access.roles
-            : [];
+        // Same as the flow: a dot path into the claims (AI_INSIGHT_AUTH__ROLES_CLAIM).
+        const rolesValue = String(rolesClaim || "roles").split(".")
+            .reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), claims);
+        const roles = Array.isArray(rolesValue) ? rolesValue.filter((r) => typeof r === "string") : [];
+        // Same as the flow: purpose and org_did ride along for the policy engine.
+        const purposeValue = claims.purpose;
+        const purpose = Array.isArray(purposeValue) ? purposeValue.filter((p) => typeof p === "string") : (typeof purposeValue === "string" ? [purposeValue] : []);
+        const orgDid = typeof claims.org_did === "string" ? claims.org_did : null;
         return {
             authRejected: false,
             identity: {
@@ -70,6 +75,8 @@ async function verifyBearer(options = {}) {
                 username: claims.preferred_username || null,
                 client: claims.azp || null,
                 roles,
+                purpose,
+                org_did: orgDid,
             },
         };
     } catch (e) {
