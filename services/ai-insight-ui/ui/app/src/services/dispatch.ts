@@ -17,6 +17,8 @@
  * views that imported `type Foo` from this module.
  */
 
+import { auth } from '@/auth'
+import { useUiBuilderStore } from '@/stores/uibuilder'
 import { submit } from './transport'
 import type {
   SimMeter,
@@ -214,6 +216,43 @@ async function simPost<T>(path: string): Promise<T | null> {
 // the dispatcher proxies through 1-AI-Insight-Proxy.json. Eliminates the
 // previous direct HTTP path against VITE_AI_API_URL.
 async function aiInsight<T>(insightAction: string, params: Record<string, unknown> = {}): Promise<T | null> {
+  // the service refuses the other roles: don't ask
+  if (!auth.canUseInsights) return null
+  // Local dev without ORCE/uibuilder (vite dev server on :3000): fall back to
+  // direct HTTP — vite proxies /api to localhost:8080 (local mock-insight-api
+  // or a real ai-insight-service). In production the uibuilder WebSocket is used.
+  const uibStore = useUiBuilderStore()
+  if (!uibStore.connected) {
+    const { getAccessToken } = await import('@/auth')
+    const token = getAccessToken()
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-agreement-id': 'agreement-ui',
+      'x-asset-id': 'asset-ui',
+    }
+    if (token) headers.Authorization = 'Bearer ' + token
+    try {
+      if (insightAction === 'load-latest') {
+        const r = await fetch('/api/v1/insights/latest', { headers })
+        if (!r.ok) return null
+        const j = await r.json()
+        return ((j as Record<string, unknown>).latest ?? j) as T
+      }
+      const r = await fetch('/api/v1/insights/' + insightAction, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(params),
+      })
+      if (!r.ok) {
+        console.warn('[dispatch] HTTP insight ' + insightAction + ' -> ' + r.status)
+        return null
+      }
+      return (await r.json()) as T
+    } catch (err) {
+      console.warn('[dispatch] HTTP insight ' + insightAction + ' failed:', err)
+      return null
+    }
+  }
   return uib<T>('insight.request', { action: insightAction, params })
 }
 
