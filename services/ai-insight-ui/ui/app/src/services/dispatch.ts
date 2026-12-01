@@ -201,11 +201,13 @@ async function simPost<T>(path: string): Promise<T | null> {
 async function aiInsight<T>(insightAction: string, params: Record<string, unknown> = {}): Promise<T | null> {
   // the service refuses the other roles: don't ask
   if (!auth.canUseInsights) return null
-  // Local dev without ORCE/uibuilder (vite dev server on :3000): fall back to
-  // direct HTTP — vite proxies /api to localhost:8080 (local mock-insight-api
-  // or a real ai-insight-service). In production the uibuilder WebSocket is used.
+  // Local dev only, without ORCE/uibuilder (vite dev server on :3000): fall
+  // back to direct HTTP — vite proxies /api to localhost:8080 (local
+  // mock-insight-api or a real ai-insight-service). In production the
+  // uibuilder WebSocket is the single transport (ADR-001), even during a
+  // socket reconnect.
   const uibStore = useUiBuilderStore()
-  if (!uibStore.connected) {
+  if (!uibStore.connected && import.meta.env.DEV) {
     const { getAccessToken } = await import('@/auth')
     const token = getAccessToken()
     const headers: Record<string, string> = {
