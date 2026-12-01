@@ -17,7 +17,7 @@
  * views that imported `type Foo` from this module.
  */
 
-import { auth } from '@/auth'
+import { getAccessToken } from '@/auth'
 import { useUiBuilderStore } from '@/stores/uibuilder'
 import { submit } from './transport'
 import type {
@@ -215,15 +215,34 @@ async function simPost<T>(path: string): Promise<T | null> {
 // AI Insight bridge — every AI Insight endpoint maps to one of the actions
 // the dispatcher proxies through 1-AI-Insight-Proxy.json. Eliminates the
 // previous direct HTTP path against VITE_AI_API_URL.
+// Roles allowed on the AI Insight path (mirrors AI_INSIGHT_POLICY__REQUIRED_ROLES
+// on the service side). Read from the access token's claims — flat `roles`
+// for guard tokens, `realm_access.roles` for Keycloak tokens. The service
+// re-verifies server-side; this is only a UI gate to avoid a doomed request.
+const AI_INSIGHT_ROLES = ['administrator', 'data_scientist', 'data_analyst']
+
+function canUseInsights(): boolean {
+  const token = getAccessToken()
+  if (!token) return false
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    const roles: string[] = Array.isArray(payload.roles) ? payload.roles : (payload.realm_access?.roles ?? [])
+    return AI_INSIGHT_ROLES.some((r) => roles.includes(r))
+  } catch {
+    return false
+  }
+}
+
 async function aiInsight<T>(insightAction: string, params: Record<string, unknown> = {}): Promise<T | null> {
   // the service refuses the other roles: don't ask
-  if (!auth.canUseInsights) return null
-  // Local dev without ORCE/uibuilder (vite dev server on :3000): fall back to
-  // direct HTTP — vite proxies /api to localhost:8080 (local mock-insight-api
-  // or a real ai-insight-service). In production the uibuilder WebSocket is used.
+  if (!canUseInsights()) return null
+  // Local dev only, without ORCE/uibuilder (vite dev server on :3000): fall
+  // back to direct HTTP — vite proxies /api to localhost:8080 (local
+  // mock-insight-api or a real ai-insight-service). In production the
+  // uibuilder WebSocket is the single transport (ADR-001), even during a
+  // socket reconnect.
   const uibStore = useUiBuilderStore()
-  if (!uibStore.connected) {
-    const { getAccessToken } = await import('@/auth')
+  if (!uibStore.connected && import.meta.env.DEV) {
     const token = getAccessToken()
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
