@@ -154,6 +154,16 @@ dsp:
     # -- Policy engine (OPA) serving infrastructure/opa/bundle, asked
     #    facis/negotiation/permit before a negotiation is agreed.
     policyUrl: ""
+    # -- Base of the issuing API used by iam.admin (POST /iam/admin/role-offers)
+    #    to create OID4VCI offers for role credentials. Locally the W-Stack test
+    #    issuer's POST /offers; in production the PCM Cloud issuer / W-Stack
+    #    issuance service (ESB-side contract, to be confirmed). Empty fails
+    #    closed.
+    issuerUrl: ""
+    # -- Base of the issuer's status list service, used by iam.admin (DELETE
+    #    /iam/admin/credentials) to revoke a credential's status entry. Empty
+    #    fails closed.
+    statusUrl: ""
     # -- The connector's wallet: its W-Stack tenant. The connector holds no
     #    private key; the tenant's crypto provider signs with the tenant key.
     wallet:
