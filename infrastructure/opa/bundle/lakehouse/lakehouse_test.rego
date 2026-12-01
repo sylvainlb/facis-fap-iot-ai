@@ -44,23 +44,7 @@ test_unknown_layer_deny if {
 	read.allow == false with input as {"roles": ["administrator"], "layer": "platinum", "table": "t", "columns": []}
 }
 
-# row level: a well-formed org_did claim is accepted and the permitted columns are echoed
-test_gold_allow_with_did_echoes_columns if {
-	d := read with input as {"roles": ["data_analyst"], "layer": "gold", "table": "net_grid_hourly", "columns": ["hour", "net_grid_kw"], "org_did": "did:web:facis.city.example"}
-	d.allow == true
-	d.columns == ["hour", "net_grid_kw"]
-}
-
-# row level: a malformed org_did claim denies even a role that would otherwise pass
-test_gold_deny_bad_did if {
-	read.allow == false with input as {"roles": ["data_analyst"], "layer": "gold", "table": "net_grid_hourly", "columns": ["hour"], "org_did": "pas-un-did"}
-}
-
-test_gold_deny_bad_did_reason if {
-	read.reason == "invalid org_did claim (row-level identity)" with input as {"roles": ["administrator"], "layer": "gold", "table": "net_grid_hourly", "columns": [], "org_did": "nope"}
-}
-
-# --- row level (row_filter, from feature/apisix-lakehouse-rest) --------------------------------------------------------------
+# --- row level --------------------------------------------------------------
 
 # no row filter configured -> table policy applies, empty predicate
 test_rowfilter_no_config_allows_full_table if {
@@ -108,6 +92,19 @@ test_rowfilter_bad_did_denies if {
 	d := row_filter with input as {"roles": ["administrator"], "org_did": "pas-un-did", "layer": "gold", "table": "net_grid_hourly"}
 	d.allow == false
 	d.reason == "invalid org_did claim (row-level identity)"
+}
+
+# two entries matching the same caller = contradictory configuration -> deny
+# (and no Rego "multiple outputs" conflict error at eval time)
+test_rowfilter_conflicting_entries_deny if {
+	filters := {"gold.net_grid_hourly": [
+		{"roles": ["data_analyst"], "predicate": "zone_id = 'north'"},
+		{"roles": ["data_analyst"], "org_did": "did:web:org-x.example.org", "predicate": "zone_id = 'south'"},
+	]}
+	d := row_filter with input as {"roles": ["data_analyst"], "org_did": "did:web:org-x.example.org", "layer": "gold", "table": "net_grid_hourly"}
+		with data.facis.vocabulary.lakehouse.row_filters as filters
+	d.allow == false
+	startswith(d.reason, "conflicting row-filter entries")
 }
 
 # row filter never overrides a table-level deny (bronze is not for analysts)
