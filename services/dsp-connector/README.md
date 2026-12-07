@@ -47,6 +47,7 @@ Rendered into the ORCE pod's environment by the Helm chart's Secret
 | `DSP_TRUSTED_ISSUERS` | — | No | Comma-separated allowlist of trusted VC-issuer DIDs |
 | `IAM_ISSUER_URL` | — | For iam.admin | Issuing API base for role-credential offers (`POST /iam/admin/role-offers`); empty fails closed |
 | `IAM_STATUS_URL` | — | For iam.admin | Issuer's status list service base (`DELETE /iam/admin/credentials`); empty fails closed |
+| `DSP_ROLE_ISSUER` | — | For iam.admin | did:web of the role credential issuer; the `statusListUri` host of the revoke call must match it; empty fails closed |
 | `DSP_IAM_JTI_TTL_SECONDS` | `300` | No | Cache TTL for JWT ID (jti) claim validation |
 | `DSP_IAM_DID_CACHE_TTL_SECONDS` | `300` | No | Cache TTL for resolved DIDs and VC documents |
 | `DSP_IAM_CATALOGUE` | `open` | No | Catalogue access mode: `open` (public), `verified` (gated to trusted issuers) |
