@@ -59,7 +59,8 @@
       "offer:facis:streetlight-zone-hourly:read": "dataset:facis:streetlight-zone-hourly",
       "offer:facis:modbus-ingest-raw:read": "dataset:facis:modbus-ingest-raw",
       "offer:facis:opcua-ingest-raw:read": "dataset:facis:opcua-ingest-raw",
-      "offer:facis:net-grid-hourly:operations-recent": "dataset:facis:net-grid-hourly"
+      "offer:facis:net-grid-hourly:operations-recent": "dataset:facis:net-grid-hourly",
+      "offer:facis:net-grid-hourly:admin-full": "dataset:facis:net-grid-hourly"
     },
     "comment_offers": "the negotiable offers and the dataset each one is for: the published DSP catalogue (services/dsp-connector/orce/config/datasets.json). An offer the connector derives from a new lakehouse table is denied until it is added here"
   },
@@ -91,6 +92,12 @@
             "operator"
           ],
           "predicate": "hour >= TIMESTAMP '2026-10-01 00:00:00'"
+        },
+        {
+          "roles": [
+            "administrator"
+          ],
+          "predicate": "hour >= TIMESTAMP '2000-01-01 00:00:00'"
         }
       ]
     },
@@ -182,6 +189,18 @@
         "operator"
       ],
       "date_from": "2026-10-01T00:00:00Z",
+      "date_to": ""
+    },
+    "urn:facis:contract:net-grid-hourly:admin-full-access": {
+      "type": "odrl:Agreement",
+      "dataset": "dataset:facis:net-grid-hourly",
+      "layer": "gold",
+      "table": "net_grid_hourly",
+      "time_column": "hour",
+      "roles": [
+        "administrator"
+      ],
+      "date_from": "2000-01-01T00:00:00Z",
       "date_to": ""
     }
   },
