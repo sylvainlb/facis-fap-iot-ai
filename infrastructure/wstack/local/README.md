@@ -290,6 +290,8 @@ the W-Stack's node keeps its address.
 | `up.sh` fails at the pin check | The `deployment` clone isn't at the lock's commit: check it out (see step 0). |
 | Containers fail at random, "too many open files" | `fs.inotify.max_user_instances` is too low (see step 0). |
 | The did:web document can't be fetched from inside the cluster | CoreDNS has no entry for the tenant host, or the local CA isn't trusted. Re-run `up.sh`; its did:web and CA steps are idempotent. |
+| The universal resolver returns 500 on `did:web` identifiers, or pods fail TLS to the tenant host | The truststore ConfigMap `wstack-local-cacerts` (infrastructure ns) or the CA bundle `wstack-local-ca` (tenant ns) is empty or stale. Rebuild the truststore from `${WSTACK_STATE_DIR}/ca/ca.crt` with keytool (PKCS12, password `changeit`) into `wstack-local-cacerts`, re-apply `wstack-local-ca` from `bundle.crt`, restart `universal-resolver` and the `CA_DEPLOYMENTS`, or simply re-run `up.sh`. |
+| Presentation verification fails with `unable to verify the first certificate` from the signer's `signer-crypto-engine` sidecar, even though `wget https://<tenant host>/.well-known/did.json` works from the pod | The crypto engine resolves the issuer DID / fetches the status list over HTTPS at verify time and its TLS trust fails inside the pod. Check that `wstack-local-ca` is a valid PEM bundle (not binary), that the pod was restarted after the bundle changed, and that the status list endpoint (`/api/status/<n>`) returns a non-empty body. If it persists, resolve the DID via the universal resolver instead of direct HTTPS, or run the guard's level-2 e2e (`services/guard/local/e2e.sh` with `PRESENT_CMD=wstack/wallet-present.sh`) to confirm the chain. |
 
 ## Remove it
 
