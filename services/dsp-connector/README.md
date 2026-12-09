@@ -46,6 +46,9 @@ The identity settings, and a local check against a W-Stack, are in
 | `DSP_IAM_ENFORCE` | `enforce` | No | `enforce` (verification mandatory, fail closed) or `off` (local evidence runs only) |
 | `DSP_IAM_AUDIENCE` | `https://fap-iotai.facis.cloud` | **Yes** | Comma-separated audiences accepted in presentations: this connector's public base URL |
 | `DSP_TRUSTED_ISSUERS` | — | **Yes** | Comma-separated DIDs of the federation issuers of participant credentials; empty refuses everything |
+| `IAM_ISSUER_URL` | — | For iam.admin | Issuing API base for role-credential offers (`POST /iam/admin/role-offers`); empty fails closed |
+| `IAM_STATUS_URL` | — | For iam.admin | Issuer's status list service base (`DELETE /iam/admin/credentials`); empty fails closed |
+| `DSP_ROLE_ISSUER` | — | For iam.admin | did:web of the role credential issuer (this organisation's own issuer, not the federation issuers of `DSP_TRUSTED_ISSUERS`); the `statusListUri` host of the revoke call must match it; empty fails closed |
 | `DSP_PARTICIPANT_VCT` | — | **Yes** | The participant credential type (SD-JWT VC `vct`) |
 | `DSP_IAM_VP_TTL_SECONDS` | `300` | No | Lifetime of a presentation's key binding and of the nonce replay cache |
 | `DSP_IAM_DID_CACHE_TTL_SECONDS` | `300` | No | Cache TTL for resolved did:web documents |
