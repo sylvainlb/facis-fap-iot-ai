@@ -43,6 +43,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 const { spawn } = require("child_process");
@@ -297,6 +298,19 @@ function runSpecSuite() {
                 e2eRow.matched = e2e.checks.map((c) => ({ file: "e2e on cluster (" + (e2e.command || "e2e.sh") + ")", name: c.name, status: c.ok ? "pass" : "fail" }));
                 e2eRow.source = "e2e report " + (e2e.finishedAt || e2e.at);
             }
+        }
+        // live probes run with every "Run tests": on this machine they target
+        // the local cluster/endpoints, on the validation cluster the client
+        // endpoints; the row status reflects the endpoints of the moment
+        const probeResults = await Promise.all(TARGET_PROBES.map(runProbe));
+        for (const pr of probeResults) {
+            const crit = TARGET_PROBES.find((t) => t.file === pr.file.replace("probe ", "")).criterion;
+            const row = contractTests.find((t) => t.id === crit);
+            if (!row) continue;
+            row.status = pr.status === "pass" ? "pass" : "fail";
+            row.counts = { pass: pr.status === "pass" ? 1 : 0, fail: pr.status === "fail" ? 1 : 0, todo: 0 };
+            row.matched = [pr];
+            row.source = "live probe on " + (os.hostname ? os.hostname() : "this host") + " " + new Date().toISOString();
         }
         return {
             startedAt,
@@ -582,7 +596,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
         <h2>CR01 acceptance criteria - status after the test run</h2>
         <div>
           <button class="action primary" onclick="runTests()">Run tests</button>
-          <button class="action" onclick="runAcceptance()">Run acceptance probes here (e2e + live probes on this machine/cluster)</button>
+          <button class="action" onclick="runAcceptance()">Run full acceptance here (e2e + live negative suite; probes already run with "Run tests")</button>
           <span id="testsSummary" class="hint">no run yet</span>
         </div>
         <div id="contractTable"></div>
