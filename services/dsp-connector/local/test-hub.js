@@ -761,7 +761,7 @@ function renderE2e(rep, trigger) {
         var lines = rep.logTail.split('\\n').filter(function(l){ return l.indexOf(c.name) !== -1; });
         detail = lines.length ? lines.join('\\n') : '(no raw log line matched this check name)';
       }
-      return '<tr class="crit" onclick="toggleCrit(&quot;e2e&quot; + i)" style="cursor:pointer">' +
+      return '<tr class="crit" onclick="toggleCrit(&quot;e2e&quot; + ' + i + ')" style="cursor:pointer">' +
         '<td>' + escapeHtml(c.name) + '</td><td>' + pill(status) + '</td></tr>' +
         '<tr class="crit-detail" id="crit-e2e' + i + '" style="display:none"><td></td><td colspan="2">' +
         '<pre class="fileview" style="display:block">' + escapeHtml(detail) + '</pre></td></tr>';
