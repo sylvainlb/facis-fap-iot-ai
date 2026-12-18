@@ -182,6 +182,46 @@ function runOneFile(file, cwd) {
 
 // run each spec file in its own node --test process (the specs rely on the
 // orce/tests working directory, as in CI), a few at a time
+// extra suites run by the negative-suite CI job, integrated here too:
+// the catalogue check, the runner's python unittest suite, and the node
+// specs of ops/negative/tests
+function extraSuites() {
+    const negTests = path.join(REPO, "ops/negative/tests");
+    const nodeSpecs = fs.existsSync(negTests)
+        ? fs.readdirSync(negTests).filter((f) => f.endsWith(".spec.js")).sort().map((f) => "ops/negative/tests/" + f)
+        : [];
+    return [
+        { file: "ops/negative/check_catalogue.py", cmd: "python3", args: ["ops/negative/check_catalogue.py"], cwd: REPO, kind: "exit" },
+        { file: "ops/negative/tests (python unittest)", cmd: "python3", args: ["-m", "unittest", "discover", "-s", "ops/negative/tests", "-v"], cwd: REPO, kind: "unittest" },
+        ...(nodeSpecs.length ? [{ file: "ops/negative/tests (node)", cmd: process.execPath, args: ["--test", "--test-reporter=tap", ...nodeSpecs], cwd: REPO, kind: "tap" }] : []),
+    ];
+}
+
+function runExtra(suite) {
+    return new Promise((resolve) => {
+        const child = spawn(suite.cmd, suite.args, { cwd: suite.cwd, env: process.env });
+        let out = "", err = "";
+        child.stdout.on("data", (c) => { out += c; });
+        child.stderr.on("data", (c) => { err += c; });
+        child.on("close", (code) => {
+            let tests;
+            if (suite.kind === "tap") {
+                tests = parseTapFile(out, suite.file);
+            } else if (suite.kind === "unittest") {
+                tests = [];
+                for (const line of (out + err).split("\n")) {
+                    const m = line.match(/^(test_\S+)\s+\([^)]*\)\s+\.\.\.\s+(ok|FAILED|ERROR)/);
+                    if (m) tests.push({ file: suite.file, name: m[1], status: m[2] === "ok" ? "pass" : "fail" });
+                }
+                if (!tests.length) tests.push({ file: suite.file, name: "(runner error) " + (err || out).slice(0, 300), status: code === 0 ? "pass" : "fail" });
+            } else {
+                tests = [{ file: suite.file, name: path.basename(suite.args[0] || suite.file), status: code === 0 ? "pass" : "fail" }];
+            }
+            resolve({ exitCode: code, tests });
+        });
+    });
+}
+
 function runSpecSuite() {
     const files = specFiles();
     const startedAt = new Date().toISOString();
@@ -196,6 +236,8 @@ function runSpecSuite() {
             }
         });
         await Promise.all(workers);
+        const extraResults = await Promise.all(extraSuites().map(runExtra));
+        results.push(...extraResults);
         const tests = results.flatMap((r) => r.tests);
         return {
             startedAt,
