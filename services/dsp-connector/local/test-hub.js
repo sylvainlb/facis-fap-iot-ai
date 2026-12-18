@@ -8,8 +8,8 @@
 //
 //   Menu "DSP contract demo" the DSP contract demo panel, embedded at /panel
 //                          (logic lives in demo-contract-panel.js, served here)
-//   Menu "CR01 full test run" runs the contract spec suite on demand and shows one
-//                          row per test case (node --test on orce/tests/flows)
+//   Menu "CR01 full test run" runs all flow spec suites on demand (node --test
+//                          on every services/*/orce/tests/flows, as in CI)
 //   Menu "Guard login e2e (CI)" shows the last e2e guard login report published by CI
 //                          and can trigger a new e2e run through the CI API
 //
@@ -33,7 +33,7 @@
 //   POST /api/e2e/run          trigger an e2e run via the CI API (E2E_TRIGGER_URL)
 //
 // Env: PORT=8091, OPA_URL=http://127.0.0.1:8181,
-//      HUB_TESTS_DIR (default <repo>/services/dsp-connector/orce/tests/flows),
+//      HUB_TESTS_DIR (single-dir override; default: every services/*/orce/tests/flows),
 //      the CR01 acceptance criteria are hardcoded in CR_TESTS (one row per
 //      test in the UI); each row's status is computed from the real run,
 //      E2E_REPORT (default <repo>/services/guard/local/e2e-report.json),
@@ -50,7 +50,13 @@ const { panelHandler, PANEL } = require("./demo-contract-panel.js");
 
 const PORT = Number(process.env.PORT || 8091);
 const REPO = path.resolve(__dirname, "../../..");
-const TESTS_DIR = process.env.HUB_TESTS_DIR || path.join(REPO, "services/dsp-connector/orce/tests/flows");
+// all flow spec suites, as in CI (node --test flows/*.spec.js per service);
+// HUB_TESTS_DIR overrides with a single directory
+const TESTS_DIRS = process.env.HUB_TESTS_DIR
+    ? [process.env.HUB_TESTS_DIR]
+    : fs.readdirSync(path.join(REPO, "services"))
+        .map((svc) => path.join(REPO, "services", svc, "orce/tests/flows"))
+        .filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
 // The final acceptance test list of CR01 (from
 // CR/Specifications/Final_CR01_Acceptance_Tests_FR_NFR.xlsx), hardcoded so
 // the page always shows the client's criteria. The status column is computed
@@ -82,18 +88,18 @@ const CR_TESTS = [
 // column of docs/traceability-matrix.md); a criterion is PASS when every
 // matching technical test passes, FAIL when any fails, "not run" when none
 const CR_EVIDENCE = {
-    "TC-IAM-001": ["iam-issue-wstack.spec.js"],
-    "TC-DCP-001": ["iam-verify-wstack.spec.js", "dsp-consumer-iam-gate.spec.js", "dsp-consumer-vp-auth.spec.js"],
-    "TC-ORC-001": ["flow-run.js"],
-    "TC-SCH-001": ["dsp-dataset-dcat.spec.js"],
-    "TC-IAM-005": ["iam-issue-wstack.spec.js", "iam-admin-wstack.spec.js"],
-    "TC-SSO-001": ["audit-correlation-id.spec.js"],
-    "TC-ACC-001": ["dsp-consumer-iam-gate.spec.js"],
+    "TC-IAM-001": ["services/dsp-connector/orce/tests/flows/iam-issue-wstack.spec.js"],
+    "TC-DCP-001": ["services/dsp-connector/orce/tests/flows/iam-verify-wstack.spec.js", "services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/dsp-connector/orce/tests/flows/dsp-consumer-vp-auth.spec.js"],
+    "TC-ORC-001": [],
+    "TC-SCH-001": ["services/dsp-connector/orce/tests/flows/dsp-dataset-dcat.spec.js"],
+    "TC-IAM-005": ["services/dsp-connector/orce/tests/flows/iam-issue-wstack.spec.js", "services/dsp-connector/orce/tests/flows/iam-admin-wstack.spec.js"],
+    "TC-SSO-001": ["services/dsp-connector/orce/tests/flows/audit-correlation-id.spec.js", "services/guard/orce/tests/flows/guard-login.spec.js", "services/ai-insight-service/orce/tests/flows/auth.spec.js"],
+    "TC-ACC-001": ["services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/ai-insight-service/orce/tests/flows/policy-rate-limit.spec.js"],
     "TC-PCM-001": [],
-    "TC-SVC-001": ["dsp-consumer-iam-gate.spec.js", "iam-enforce-off-parity.spec.js"],
-    "TC-GOV-001": ["dsp-data-verify-harness.spec.js", "dsp-data-trino-harness.spec.js"],
-    "TC-AI-003": ["route-gates.spec.js"],
-    "TC-AUD-001": ["audit-correlation-id.spec.js"],
+    "TC-SVC-001": ["services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/dsp-connector/orce/tests/flows/iam-enforce-off-parity.spec.js", "services/ai-insight-service/orce/tests/flows/trino-token-grant.spec.js"],
+    "TC-GOV-001": ["services/dsp-connector/orce/tests/flows/dsp-data-verify-harness.spec.js", "services/dsp-connector/orce/tests/flows/dsp-data-trino-harness.spec.js", "services/ai-insight-service/orce/tests/flows/opa-gate.spec.js", "services/ai-insight-service/orce/tests/flows/policy-rate-limit.spec.js", "services/ai-insight-service/orce/tests/flows/outputs.spec.js", "services/ai-insight-ui/orce/tests/flows/ui-negative.spec.js"],
+    "TC-AI-003": ["services/dsp-connector/orce/tests/flows/route-gates.spec.js", "services/ai-insight-service/orce/tests/flows/negative.spec.js"],
+    "TC-AUD-001": ["services/dsp-connector/orce/tests/flows/audit-correlation-id.spec.js", "services/ai-insight-service/orce/tests/flows/negative.spec.js"],
     "NFR-ICAM-01": [],
     "NFR-ICAM-02": [],
     "NFR-ICAM-03": [],
@@ -144,15 +150,17 @@ function parseTapFile(tap, file) {
     return tests;
 }
 
-// the default node --test patterns do not match *.spec.js, so expand the
+// the default node --test patterns do not match *.spec.js, so expand each
 // directory to its spec files explicitly
 function specFiles() {
-    const stat = fs.statSync(TESTS_DIR);
-    if (stat.isFile()) return [TESTS_DIR];
-    return fs.readdirSync(TESTS_DIR)
-        .filter((f) => f.endsWith(".spec.js"))
-        .map((f) => path.join(TESTS_DIR, f))
-        .sort();
+    const files = [];
+    for (const dir of TESTS_DIRS) {
+        if (fs.statSync(dir).isFile()) { files.push(dir); continue; }
+        for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".spec.js")).sort()) {
+            files.push(path.join(dir, f));
+        }
+    }
+    return files;
 }
 
 function runOneFile(file, cwd) {
@@ -165,8 +173,8 @@ function runOneFile(file, cwd) {
         child.stdout.on("data", (c) => { out += c; });
         child.stderr.on("data", (c) => { err += c; });
         child.on("close", (code) => {
-            const tests = parseTapFile(out, path.basename(file));
-            if (!tests.length && err) tests.push({ file: path.basename(file), name: "(runner error) " + err.slice(0, 300), status: "fail" });
+            const tests = parseTapFile(out, path.relative(REPO, file));
+            if (!tests.length && err) tests.push({ file: path.relative(REPO, file), name: "(runner error) " + err.slice(0, 300), status: "fail" });
             resolve({ file, exitCode: code, tests });
         });
     });
@@ -176,13 +184,16 @@ function runOneFile(file, cwd) {
 // orce/tests working directory, as in CI), a few at a time
 function runSpecSuite() {
     const files = specFiles();
-    const cwd = path.dirname(TESTS_DIR); // as in CI: run from orce/tests, arg flows/<file>
     const startedAt = new Date().toISOString();
     return (async () => {
         const results = [];
         const queue = [...files];
-        const workers = Array.from({ length: Math.min(4, files.length) }, async () => {
-            while (queue.length) results.push(await runOneFile(queue.shift(), cwd));
+        const workers = Array.from({ length: Math.min(6, files.length) }, async () => {
+            while (queue.length) {
+                const file = queue.shift();
+                const cwd = path.dirname(path.dirname(file)); // as in CI: run from orce/tests, arg flows/<file>
+                results.push(await runOneFile(file, cwd));
+            }
         });
         await Promise.all(workers);
         const tests = results.flatMap((r) => r.tests);
@@ -482,6 +493,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-    process.stdout.write(JSON.stringify({ event: "test.hub.start", at: new Date().toISOString(), port: PORT, testsDir: TESTS_DIR, e2eReport: E2E_REPORT }) + "\n");
-    console.log(`FACIS test hub: http://localhost:${PORT}/  (contract panel embedded, spec suite: ${TESTS_DIR})`);
+    process.stdout.write(JSON.stringify({ event: "test.hub.start", at: new Date().toISOString(), port: PORT, testsDirs: TESTS_DIRS, e2eReport: E2E_REPORT }) + "\n");
+    console.log(`FACIS test hub: http://localhost:${PORT}/  (contract panel embedded, spec suites: ${TESTS_DIRS.length} dirs)`);
 });
