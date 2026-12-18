@@ -135,6 +135,9 @@ const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
 const E2E_RUN_LOCALLY = process.env.E2E_RUN_LOCALLY === "1";
 const E2E_CMD = process.env.E2E_CMD || "bash services/guard/local/e2e.sh";
 const E2E_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MINUTES || 30) * 60 * 1000;
+// live probes get a much shorter cap so a hanging probe cannot block the
+// whole "Run tests" for the e2e duration
+const PROBE_TIMEOUT_MS = Number(process.env.PROBE_TIMEOUT_MINUTES || 5) * 60 * 1000;
 // Acceptance probes run WHEREVER the hub runs: on the dev machine they target
 // the local cluster/endpoints (kind context, http://127.0.0.1:...), on the
 // validation cluster the same probes target the client endpoints. Endpoints
@@ -491,10 +494,13 @@ function runProbe(probe) {
         let out = "";
         child.stdout.on("data", (c) => { out += c; });
         child.stderr.on("data", (c) => { out += c; });
-        const timer = setTimeout(() => { child.kill("SIGTERM"); }, E2E_TIMEOUT_MS);
+        let timedOut = false;
+        const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, PROBE_TIMEOUT_MS);
         child.on("close", (code) => {
             clearTimeout(timer);
-            resolve({ file: "probe " + probe.file, name: probe.criterion + " probe", status: code === 0 ? "pass" : "fail", output: out.slice(-500) });
+            const status = timedOut ? "fail" : (code === 0 ? "pass" : "fail");
+            const output = (timedOut ? "TIMEOUT after " + Math.round(PROBE_TIMEOUT_MS / 60000) + " min\n" : "") + out.slice(-500);
+            resolve({ file: "probe " + probe.file, name: probe.criterion + " probe", status, output });
         });
     });
 }
@@ -583,10 +589,6 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
       <span class="sidebar-item__icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.3"/><path d="M5 8.2l2 2 4-4.4" stroke="currentColor" stroke-width="1.3"/></svg></span>
       <span class="sidebar-item__label">CR01 full test run</span>
     </button>
-    <button class="sidebar-item" data-tab="login" onclick="showTab('login')">
-      <span class="sidebar-item__icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 2H3v12h3M9 5l3 3-3 3M12 8H6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <span class="sidebar-item__label">Guard login e2e (CI)</span>
-    </button>
   </nav>
 </aside>
 <div class="app-main">
@@ -609,10 +611,8 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
         <div id="contractTable"></div>
         <div id="testsTable" class="hint" style="margin-top:14px"></div>
       </section>
-    </div>
-    <div id="tab-login" class="tab">
-      <section class="card">
-        <h2>Guard login e2e - run by CI on a disposable cluster, this page shows its report</h2>
+      <section class="card" style="margin-top:16px">
+        <h2>Guard login e2e - long run on a disposable cluster, this section shows its report</h2>
         <div>
           ${E2E_RUN_LOCALLY
             ? '<button class="action primary" onclick="triggerE2e()">Run e2e on this cluster</button>'
@@ -630,7 +630,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
 <script>
 var CR_MANUAL = ${JSON.stringify(CR_MANUAL)};
 var GITHUB_BLOB = ${JSON.stringify(GITHUB_BLOB)};
-var TAB_TITLES = { contract: ['DSP contract demo', ''], tests: ['CR01 full test run', 'CR01 acceptance criteria, validated by the automated test run'], login: ['Guard login e2e (CI)', 'guard login e2e report published by the CI job on a disposable cluster'] };
+var TAB_TITLES = { contract: ['DSP contract demo', ''], tests: ['CR01 full test run', 'CR01 acceptance criteria + guard login e2e report, validated by the automated test runs'] };
 function contractSub(opa) {
   return 'create, test and revoke a DSP contract between two organisations - OPA: ' + opa +
     ' - Org1 City (data owner) did:web:facis.city.example - Org2 Energy Coop (consumer) did:web:facis.energy-coop.example' +
