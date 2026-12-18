@@ -506,6 +506,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
  .pill.pass{color:var(--color-success-dark);background:var(--color-success-soft)}
  .pill.fail{color:var(--color-danger-dark);background:var(--color-danger-soft)}
  .pill.skip{color:var(--color-warning-dark);background:var(--color-warning-light)}
+ .pill.unit{color:var(--color-warning-dark);background:var(--color-warning-light)}
  .hint{font-size:12.5px;color:var(--facis-text-secondary);margin-left:12px;line-height:1.6}
  .mono{font-family:var(--font-mono);font-size:12px}
  pre{background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;font-family:var(--font-mono)}
@@ -630,7 +631,7 @@ function renderTests(s) {
         }).join('') + '</div>';
       }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
-        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
+        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + (x.status === 'pass' && !x.source ? '<span class="pill unit">pass (unit)</span>' : pill(x.status)) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
         '<tr class="crit-detail" id="crit-' + i + '" style="display:none"><td></td><td colspan="3"><div style="padding:6px 0">' + detail + '</div></td></tr>';
     }).join('');
     c.innerHTML = '<table><tr><th>test id</th><th>contractual test</th><th>status</th><th></th></tr>' + crows + '</table>';
