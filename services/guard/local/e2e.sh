@@ -55,13 +55,25 @@ else
     ORG="${E2E_ORG:-did:web:org-a.local.test}"
     HOLDER="${E2E_HOLDER:-}"
 fi
-work="$(mktemp -d)"; trap 'rm -rf "${work}"; [ -n "${pf:-}" ] && kill "${pf}" 2>/dev/null || true' EXIT
+work="$(mktemp -d)"; trap 'rm -rf "${work}"; [ -n "${pf:-}" ] && kill "${pf}" 2>/dev/null; [ -n "${pf_edge:-}" ] && kill "${pf_edge}" 2>/dev/null; true' EXIT
 pass=0; fail=0; skipped=0
 skip() { echo "  skip  $1"; skipped=$((skipped + 1)); }
 ok()  { echo "  ok    $1"; pass=$((pass + 1)); }
 bad() { echo "  FAIL  $1"; fail=$((fail + 1)); }
 for t in curl jq openssl opa kubectl; do command -v "$t" >/dev/null || { echo "missing: $t" >&2; exit 2; }; done
 curl -sf --max-time 20 -o /dev/null "${BASE}/.well-known/openid-configuration" || { echo "the guard does not answer on ${BASE}: run up.sh first" >&2; exit 2; }
+if [ "${BASE}" = "http://localhost:8444" ]; then
+    # The web entry must be the guard of THIS context: a stale port-forward
+    # left over from another cluster would serve the logins from that other
+    # deployment while the lockout admin API below reads this one (the list
+    # would come back empty and lifting would change nothing, 429 stays).
+    echo "== port-forward ${BASE} -> guard-edge of ${ctx} (KUBE_CONTEXT=${ctx})"
+    pkill -f "port-forward.*svc/guard-edge" 2>/dev/null || true
+    sleep 1
+    nohup kubectl --context "${ctx}" port-forward -n "${ns}" svc/guard-edge 8444:8080 >/dev/null 2>&1 &
+    pf_edge=$!
+    for _ in $(seq 1 20); do curl -sf -o /dev/null "${BASE}/.well-known/openid-configuration" && break; sleep 1; done
+fi
 # which verifier the guard uses decides who presents: the stub (level 1) or a wallet
 verifier="$(kubectl --context "${ctx}" -n "${ns}" get configmaps -o json 2>/dev/null | jq -r '[.items[].data.GUARD_VERIFIER_URL // empty][0] // empty' 2>/dev/null || true)"
 case "${verifier}:${STUB}" in
