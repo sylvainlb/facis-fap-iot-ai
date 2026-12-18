@@ -329,8 +329,9 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
       <section class="card">
         <h2>Guard login e2e - run by CI on a disposable cluster, this page shows its report</h2>
         <div>
-          <button class="action primary" onclick="triggerE2e()">Trigger e2e run (CI)</button>
-          <span id="e2eTrigger" class="hint"></span>
+          <button class="action primary" onclick="loadE2e()">Refresh e2e report</button>
+          ${E2E_TRIGGER_URL ? '<button class="action" onclick="triggerE2e()">Trigger e2e run (CI)</button>' : ''}
+          <span id="e2eTrigger" class="hint">${E2E_TRIGGER_URL ? '' : 'CI trigger not configured (E2E_TRIGGER_URL): this page only shows the last published report'}</span>
         </div>
         <div id="e2eStatus" class="hint">loading last report...</div>
         <div id="e2eTable"></div>
