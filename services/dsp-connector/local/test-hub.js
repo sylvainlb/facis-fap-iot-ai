@@ -631,7 +631,7 @@ function renderTests(s) {
         }).join('') + '</div>';
       }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
-        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + (x.status === 'pass' && !x.source ? '<span class="pill unit">pass (unit)</span>' : pill(x.status)) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
+        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
         '<tr class="crit-detail" id="crit-' + i + '" style="display:none"><td></td><td colspan="3"><div style="padding:6px 0">' + detail + '</div></td></tr>';
     }).join('');
     c.innerHTML = '<table><tr><th>test id</th><th>contractual test</th><th>status</th><th></th></tr>' + crows + '</table>';
