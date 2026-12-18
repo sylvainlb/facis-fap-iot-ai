@@ -119,6 +119,12 @@ const CR_MANUAL = {
     "TC-PCM-001": ["docs/traceability-matrix.md (Blocked: PCM Cloud; deviation A4 in CR/Specifications)"],
     "TC-ORC-001": ["docs/architecture/icam-flows.md (F0)", "services/dsp-connector/orce/flows/"],
 };
+// criteria that cannot be executed at all right now get an explicit
+// "blocked" status with the reason, instead of a misleading "not run"
+const CR_BLOCKED = {
+    "TC-PCM-001": "blocked: PCM Cloud onboarding not delivered yet; re-scoped via deviation A4 (walt.id wallet) in CR/Specifications",
+};
+
 const GITHUB_BLOB = "https://github.com/eclipse-xfsc/facis-fap-iot-ai/blob/main/";
 
 const E2E_REPORT = process.env.E2E_REPORT || path.join(REPO, "services/guard/local/e2e-report.json");
@@ -339,7 +345,9 @@ function mapContractTests(tests) {
         };
         let status = "not run";
         if (matched.length) status = counts.fail ? "fail" : (counts.pass ? "pass" : "todo");
-        return { id: ct.id, name: ct.name, status, counts, matched: matched.map((t) => ({ file: t.file, name: t.name, status: t.status })) };
+        const blocked = CR_BLOCKED[ct.id];
+        if (!matched.length && blocked) status = "blocked";
+        return { id: ct.id, name: ct.name, status, reason: blocked, counts, matched: matched.map((t) => ({ file: t.file, name: t.name, status: t.status })) };
     });
 }
 
@@ -658,6 +666,9 @@ function pill(status) {
   var cls = status === 'pass' ? 'pass' : (status === 'fail' ? 'fail' : 'skip');
   return '<span class="pill ' + cls + '">' + status + '</span>';
 }
+function pillWithReason(x) {
+  return pill(x.status) + (x.reason ? ' <span class="hint" style="margin:0">' + x.reason + '</span>' : '');
+}
 function renderTests(s) {
   var el = document.getElementById('testsSummary');
   if (!s) { el.textContent = 'no run yet'; return; }
@@ -672,7 +683,7 @@ function renderTests(s) {
       var manual = (window.CR_MANUAL && window.CR_MANUAL[x.id]) || [];
       var detail = (x.matched && x.matched.length)
         ? x.matched.map(function(m){ return '<div><span class="mono">' + m.file + '</span> - ' + m.name + ' ' + pill(m.status) + '</div>'; }).join('')
-        : '<div class="hint">no automated test mapped to this criterion: it requires the validation cluster or a manual review</div>';
+        : '<div class="hint">' + (x.reason || 'no automated test mapped to this criterion: it requires a manual review') + '</div>';
       if (manual.length) {
         detail += '<div style="margin-top:6px"><b>To validate (manual review):</b><br>' + manual.map(function(d){
           var m = d.match(/^([^ ]+)\s*(.*)$/);
@@ -681,7 +692,7 @@ function renderTests(s) {
         }).join('') + '</div>';
       }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
-        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
+        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + pillWithReason(x) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
         '<tr class="crit-detail" id="crit-' + i + '" style="display:none"><td></td><td colspan="3"><div style="padding:6px 0">' + detail + '</div></td></tr>';
     }).join('');
     c.innerHTML = '<table><tr><th>test id</th><th>contractual test</th><th>status</th><th></th></tr>' + crows + '</table>';
