@@ -576,6 +576,8 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
  .pill.unit{color:var(--color-warning-dark);background:var(--color-warning-light)}
  .hint{font-size:12.5px;color:var(--facis-text-secondary);margin-left:12px;line-height:1.6}
  .mono{font-family:var(--font-mono);font-size:12px}
+ a.filelink{cursor:pointer;text-decoration:none;border-bottom:1px dashed var(--facis-primary);color:var(--facis-primary)}
+ a.filelink:hover{text-decoration:none;border-bottom-style:solid}
  .fileview{display:none;margin-top:6px;max-height:340px;overflow:auto;background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:.6rem .75rem;font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:var(--facis-text)}
  pre{background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;font-family:var(--font-mono)}
 </style></head><body>
@@ -668,12 +670,18 @@ function toggleCrit(i) {
 }
 async function toggleFile(el, ci, di) {
   var pre = document.getElementById('fv-' + ci + '-' + di);
+  var hint = document.getElementById('fh-' + ci + '-' + di);
   if (!pre) return;
-  if (pre.style.display !== 'none') { pre.style.display = 'none'; return; }
+  if (pre.style.display !== 'none') {
+    pre.style.display = 'none';
+    if (hint) hint.textContent = ' (click to view inline)';
+    return;
+  }
   var path = el.textContent;
   var r = await req('/api/file?path=' + encodeURIComponent(path));
   pre.textContent = r.status === 200 && r.body ? r.body.content : ('HTTP ' + r.status + ': ' + JSON.stringify(r.body));
   pre.style.display = 'block';
+  if (hint) hint.textContent = ' (click to hide)';
 }
 function pill(status) {
   var cls = status === 'pass' ? 'pass' : (status === 'fail' ? 'fail' : 'skip');
@@ -704,7 +712,8 @@ function renderTests(s) {
         detail += '<div style="margin-top:6px"><b>To validate (manual review):</b><br>' + manual.map(function(d, di){
           var m = d.match(/^([^ ]+)\s*(.*)$/);
           var path = m[1], label = m[2] || '';
-          return '<div>- <a href="#" onclick="toggleFile(this,' + i + ',' + di + ');return false" class="mono">' + path + '</a> ' + label +
+          return '<div>- <a href="#" onclick="toggleFile(this,' + i + ',' + di + ');return false" class="mono filelink" id="fl-' + i + '-' + di + '">' + path + '</a>' +
+            '<span class="hint" id="fh-' + i + '-' + di + '"> (click to view inline)</span> ' + label +
             '<pre class="fileview" id="fv-' + i + '-' + di + '"></pre></div>';
         }).join('') + '</div>';
       }
