@@ -157,3 +157,29 @@ All decisions go through the real policy bundle (`facis.contract.enforce`,
 including the contract `columns` term); only the Trino rows and the connector
 HTTP endpoints are mocked. The Keycloak user of Energy Coop is created
 directly in Keycloak, not by the panel.
+
+## Deploying the test hub on the validation cluster
+
+The hub is a single Node process; deploy it as one pod (image embedding the
+repo, or the repo mounted), **behind the ICAM guard (wallet login) and a
+NetworkPolicy restricting ingress to authorized users** - the same protection
+as the other FAP GUIs. Never expose it unauthenticated.
+
+Environment variables on the cluster:
+
+| Var | Purpose |
+|---|---|
+| `PORT` | hub port (8091) |
+| `OPA_URL` | OPA of the validation cluster (the Contract menu enforces through it) |
+| `E2E_RUN_LOCALLY=1` | enables the "Run e2e on this cluster" button (validation cluster only) |
+| `E2E_CMD` | e2e command (default `bash services/guard/local/e2e.sh`) |
+| `E2E_BASE` | guard URL the e2e suite tests (default `http://localhost:8444`) |
+| `E2E_NAMESPACE` / `E2E_KUBE_CONTEXT` | namespace/context the e2e suite runs against (its own test namespace, not production) |
+| `E2E_TIMEOUT_MINUTES` | e2e timeout (default 30) |
+| `E2E_REPORT` | where the e2e JSON report is written and read back |
+| `E2E_TRIGGER_URL` | optional CI endpoint for pre-validation runs on a throwaway kind cluster |
+
+RBAC: when `E2E_RUN_LOCALLY=1`, the hub pod's service account needs `kubectl`
+rights limited to the e2e namespace (the script restarts the login provider
+and clears lockouts there). The "CR01 full test run" menu runs the repo's spec
+suites in-process (read-only, no cluster access needed).
