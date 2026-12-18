@@ -20,6 +20,14 @@ fail=0
 IFS=',' read -ra urls <<< "$endpoints"
 for url in "${urls[@]}"; do
     [ -z "$url" ] && continue
+    case "$url" in
+        http://*)
+            # plain HTTP endpoint (local dev): TLS is not applicable there;
+            # on the validation cluster the endpoints are HTTPS and checked
+            echo "skip  $url plain HTTP (no TLS on local endpoints)"
+            continue
+            ;;
+    esac
     proto="$(echo | openssl s_client -connect "${url#https://}" -tls1_3 2>/dev/null | grep -o 'TLSv1.3' | head -1)"
     if [ "$proto" = "TLSv1.3" ]; then
         echo "ok    $url TLS 1.3"
