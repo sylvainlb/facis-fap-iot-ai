@@ -114,10 +114,14 @@ replaces the former standalone test interfaces:
   `../CR/Specifications/Final_CR01_Acceptance_Tests_FR_NFR.xlsx`, hardcoded in
   `test-hub.js` as `CR_TESTS`, one row each, with the status computed from the
   run), with the per-spec-file technical results in a collapsed section below.
-- **Guard login e2e (CI)**: shows the last guard login e2e report published by CI and can
-  trigger a new run through the CI API (`E2E_TRIGGER_URL`). The e2e suite itself
-  is not run from the hub: it needs a disposable kind cluster, kubectl and admin
-  secrets, so it stays a CI job on a throwaway cluster.
+- **Guard login e2e (CI)**: shows the last guard login e2e report. Two ways to
+  produce a report: a CI job on a throwaway kind cluster (`E2E_TRIGGER_URL` to
+  trigger it), or, when the hub is deployed on the validation cluster, the hub
+  itself runs the e2e script on the cluster (`E2E_RUN_LOCALLY=1`, optional
+  `E2E_CMD`, `E2E_BASE`, `E2E_NAMESPACE`, timeout `E2E_TIMEOUT_MINUTES`) and
+  publishes the parsed report to `E2E_REPORT`. Enable the local run only on the
+  validation cluster, behind the ICAM guard and a NetworkPolicy: the script
+  restarts the login provider and clears lockouts in its own namespace.
 
 The hub is unauthenticated for local use (localhost only). When deployed on a
 shared cluster, put it behind the ICAM guard (wallet login, as the other FAP
