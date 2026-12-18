@@ -123,7 +123,9 @@ const CR_MANUAL = {
 // "blocked" status with the reason, instead of a misleading "not run"
 const CR_BLOCKED = {};
 
-const GITHUB_BLOB = "https://github.com/eclipse-xfsc/facis-fap-iot-ai/blob/main/";
+// files served by /api/file: exactly the evidence paths listed in CR_MANUAL,
+// nothing else from the repository
+const EVIDENCE_FILES = new Set(Object.values(CR_MANUAL).flat().map((d) => d.split(/\s+/)[0]));
 
 const E2E_REPORT = process.env.E2E_REPORT || path.join(REPO, "services/guard/local/e2e-report.json");
 const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
@@ -574,6 +576,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
  .pill.unit{color:var(--color-warning-dark);background:var(--color-warning-light)}
  .hint{font-size:12.5px;color:var(--facis-text-secondary);margin-left:12px;line-height:1.6}
  .mono{font-family:var(--font-mono);font-size:12px}
+ .fileview{display:none;margin-top:6px;max-height:340px;overflow:auto;background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:.6rem .75rem;font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:var(--facis-text)}
  pre{background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;font-family:var(--font-mono)}
 </style></head><body>
 <div class="app-layout">
@@ -631,7 +634,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
 </div>
 <script>
 var CR_MANUAL = ${JSON.stringify(CR_MANUAL)};
-var GITHUB_BLOB = ${JSON.stringify(GITHUB_BLOB)};
+var EVIDENCE_FILES = ${JSON.stringify([...EVIDENCE_FILES])};
 var TAB_TITLES = { contract: ['DSP contract demo', ''], tests: ['CR01 full test run', 'CR01 acceptance criteria + guard login e2e report, validated by the automated test runs'] };
 function contractSub(opa) {
   return 'create, test and revoke a DSP contract between two organisations - OPA: ' + opa +
@@ -663,6 +666,15 @@ function toggleCrit(i) {
   var el = document.getElementById('crit-' + i);
   if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
 }
+async function toggleFile(el, ci, di) {
+  var pre = document.getElementById('fv-' + ci + '-' + di);
+  if (!pre) return;
+  if (pre.style.display !== 'none') { pre.style.display = 'none'; return; }
+  var path = el.textContent;
+  var r = await req('/api/file?path=' + encodeURIComponent(path));
+  pre.textContent = r.status === 200 && r.body ? r.body.content : ('HTTP ' + r.status + ': ' + JSON.stringify(r.body));
+  pre.style.display = 'block';
+}
 function pill(status) {
   var cls = status === 'pass' ? 'pass' : (status === 'fail' ? 'fail' : 'skip');
   return '<span class="pill ' + cls + '">' + status + '</span>';
@@ -686,10 +698,11 @@ function renderTests(s) {
         ? x.matched.map(function(m){ return '<div><span class="mono">' + m.file + '</span> - ' + m.name + ' ' + pill(m.status) + '</div>'; }).join('')
         : '<div class="hint">' + (x.reason || 'no automated test mapped to this criterion: it requires a manual review') + '</div>';
       if (manual.length) {
-        detail += '<div style="margin-top:6px"><b>To validate (manual review):</b><br>' + manual.map(function(d){
+        detail += '<div style="margin-top:6px"><b>To validate (manual review):</b><br>' + manual.map(function(d, di){
           var m = d.match(/^([^ ]+)\s*(.*)$/);
           var path = m[1], label = m[2] || '';
-          return '<div>- <a href="' + window.GITHUB_BLOB + path + '" target="_blank" rel="noopener" class="mono">' + path + '</a> ' + label + '</div>';
+          return '<div>- <a href="#" onclick="toggleFile(this,' + i + ',' + di + ');return false" class="mono">' + path + '</a> ' + label +
+            '<pre class="fileview" id="fv-' + i + '-' + di + '"></pre></div>';
         }).join('') + '</div>';
       }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
@@ -775,6 +788,21 @@ const server = http.createServer(async (req, res) => {
         }
         if (req.method === "GET" && p === "/api/tests/last") {
             return send(res, 200, lastTests);
+        }
+        // read-only view of the evidence files listed in CR_MANUAL, for the
+        // manual-review boxes; only those files are served, nothing else
+        if (req.method === "GET" && p === "/api/file") {
+            const rel = url.searchParams.get("path") || "";
+            if (!EVIDENCE_FILES.has(rel)) return send(res, 403, { error: "file not in the evidence list" });
+            const abs = path.resolve(REPO, rel);
+            let st;
+            try { st = fs.statSync(abs); } catch { return send(res, 404, { error: "not found: " + rel }); }
+            if (st.isDirectory()) {
+                const listing = fs.readdirSync(abs).map((f) => rel + "/" + f).join("\n");
+                return send(res, 200, { path: rel, content: "(directory listing)\n" + listing });
+            }
+            if (!st.isFile() || st.size > 512 * 1024) return send(res, 404, { error: "not a readable file: " + rel });
+            return send(res, 200, { path: rel, content: fs.readFileSync(abs, "utf8") });
         }
         if (req.method === "POST" && p === "/api/tests/run") {
             if (testsRunning) return send(res, 409, { error: "a run is already in progress" });
