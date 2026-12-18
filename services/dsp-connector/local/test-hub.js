@@ -97,7 +97,7 @@ const CR_EVIDENCE = {
     "TC-IAM-005": ["services/dsp-connector/orce/tests/flows/iam-issue-wstack.spec.js", "services/dsp-connector/orce/tests/flows/iam-admin-wstack.spec.js"],
     "TC-SSO-001": ["services/dsp-connector/orce/tests/flows/audit-correlation-id.spec.js", "services/guard/orce/tests/flows/guard-login.spec.js", "services/ai-insight-service/orce/tests/flows/auth.spec.js"],
     "TC-ACC-001": ["services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/ai-insight-service/orce/tests/flows/policy-rate-limit.spec.js"],
-    "TC-PCM-001": [],
+    "TC-PCM-001": ["ops/acceptance/pcm-onboarding.sh"],
     "TC-SVC-001": ["services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/dsp-connector/orce/tests/flows/iam-enforce-off-parity.spec.js", "services/ai-insight-service/orce/tests/flows/trino-token-grant.spec.js"],
     "TC-GOV-001": ["services/dsp-connector/orce/tests/flows/dsp-data-verify-harness.spec.js", "services/dsp-connector/orce/tests/flows/dsp-data-trino-harness.spec.js", "services/ai-insight-service/orce/tests/flows/opa-gate.spec.js", "services/ai-insight-service/orce/tests/flows/policy-rate-limit.spec.js", "services/ai-insight-service/orce/tests/flows/outputs.spec.js", "services/ai-insight-ui/orce/tests/flows/ui-negative.spec.js"],
     "TC-AI-003": ["services/dsp-connector/orce/tests/flows/route-gates.spec.js", "services/ai-insight-service/orce/tests/flows/negative.spec.js"],
@@ -116,14 +116,12 @@ const CR_MANUAL = {
     "NFR-ICAM-04": ["schemas/credentials/ (FapIotAiRoleCredential schema, examples)", "docs/icam/dsp-identity-profile.md"],
     "NFR-ICAM-05": ["LICENSE", "NOTICE.md", ".github/workflows/sbom.yml", ".github/workflows/eclipse-dash.yml"],
     "QA-01": ["docs/traceability-matrix.md", "docs/qa-self-assessment.md", "docs/test-strategy.md"],
-    "TC-PCM-001": ["docs/traceability-matrix.md (Blocked: PCM Cloud; deviation A4 in CR/Specifications)"],
+    "TC-PCM-001": ["docs/traceability-matrix.md (FR-IAM-007)"],
     "TC-ORC-001": ["docs/architecture/icam-flows.md (F0)", "services/dsp-connector/orce/flows/"],
 };
 // criteria that cannot be executed at all right now get an explicit
 // "blocked" status with the reason, instead of a misleading "not run"
-const CR_BLOCKED = {
-    "TC-PCM-001": "blocked: PCM Cloud onboarding not delivered yet; re-scoped via deviation A4 (walt.id wallet) in CR/Specifications",
-};
+const CR_BLOCKED = {};
 
 const GITHUB_BLOB = "https://github.com/eclipse-xfsc/facis-fap-iot-ai/blob/main/";
 
@@ -484,6 +482,7 @@ const TARGET_PROBES = [
     { criterion: "NFR-ICAM-02", file: "perf/k6/vp-verify.js", cmd: "k6", args: ["run", "perf/k6/vp-verify.js"], env: { K6_TARGET: process.env.VP_VERIFY_URL || "", VERIFIER_BASE_URL: process.env.VERIFIER_BASE_URL || "http://127.0.0.1:28083" } },
     { criterion: "NFR-ICAM-03", file: "ops/acceptance/failover-probe.sh", cmd: "bash", args: ["ops/acceptance/failover-probe.sh"] },
     { criterion: "TC-ORC-001", file: "ops/acceptance/orce-idempotent.sh", cmd: "bash", args: ["ops/acceptance/orce-idempotent.sh"] },
+    { criterion: "TC-PCM-001", file: "ops/acceptance/pcm-onboarding.sh", cmd: "bash", args: ["ops/acceptance/pcm-onboarding.sh"] },
 ];
 
 function runProbe(probe) {
