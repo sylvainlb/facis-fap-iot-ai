@@ -193,6 +193,7 @@ same probes target the client endpoints. Probe endpoints are configured with:
 | `E2E_BASE` | failover + e2e probe of the guard | `http://localhost:8444` | client guard URL |
 | `TLS_ENDPOINTS` or `NEG_TARGET` | TLS scan (NFR-ICAM-01) | derived from the local target file; plain-HTTP local endpoints are skipped | HTTPS client endpoints, all must answer TLS 1.3 |
 | `VERIFIER_BASE_URL` | k6 perf probe (NFR-ICAM-02) | `http://127.0.0.1:28083` | in-cluster verifier service URL |
+| `PCM_NAMESPACE` / `PCM_COMPONENTS` / `WALLET_URL` / `KEYCLOAK_URL` / `TENANT` / `DOMAIN` | PCM onboarding probe (TC-PCM-001) | namespace `facis`, wallet `https://wallet.<tenant>.<domain>` | tenant namespace and client URLs of the validation cluster |
 
 Probe results are merged into the criteria rows with their source, so the same
 page shows PASS/FAIL from real runs both locally and on the validation cluster
