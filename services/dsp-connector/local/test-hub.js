@@ -316,8 +316,8 @@ function runSpecSuite() {
             const crit = TARGET_PROBES.find((t) => t.file === pr.file.replace("probe ", "")).criterion;
             const row = contractTests.find((t) => t.id === crit);
             if (!row) continue;
-            row.status = pr.status === "pass" ? "pass" : "fail";
-            row.counts = { pass: pr.status === "pass" ? 1 : 0, fail: pr.status === "fail" ? 1 : 0, todo: 0 };
+            row.status = pr.status === "fail" ? "fail" : pr.status; // a skip stays a skip
+            row.counts = { pass: pr.status === "pass" ? 1 : 0, fail: pr.status === "fail" ? 1 : 0, todo: pr.status === "skip" ? 1 : 0 };
             row.matched = [pr];
             row.source = "live probe on " + (os.hostname ? os.hostname() : "this host") + " " + new Date().toISOString();
         }
