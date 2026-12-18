@@ -36,17 +36,27 @@ const VERIFY_TIMEOUT_MS = Number(__ENV.PERF_VERIFY_TIMEOUT_MS || 5000);
 const HOLDER_JWK = JSON.parse(__ENV.PERF_VP_HOLDER_JWK || '{}'); // private JWK, P-256
 const CREDENTIAL = __ENV.PERF_VP_CREDENTIAL || '';               // SD-JWT VC issued to the test holder
 
-// fail at start, not mid-run: without holder material every iteration throws
-// after the first checks, no VP is ever posted, and the run must not be able
-// to report PASS on it
+// SKIP, do not fail, when there is no target to measure: without holder
+// material or a reachable verifier the official run is impossible, and it
+// must not be able to report PASS (nor FAIL) on nothing. Same convention as
+// the shell probes (tls-scan.sh): print SKIP, exit 0. The official NFR-ICAM-02
+// run happens on the validation cluster with perf/env.example filled in.
+// (no reachability probe here: k6 v2 forbids HTTP in the init context;
+// with the material set but the verifier down, the run fails its
+// thresholds, which is correct: someone configured a real run)
+let SKIP = null;
 if (!HOLDER_JWK.d || !HOLDER_JWK.x || !HOLDER_JWK.y || !CREDENTIAL) {
-    throw new Error('PERF_VP_HOLDER_JWK (P-256 private JWK with d/x/y) and PERF_VP_CREDENTIAL are required; see perf/env.example');
+    SKIP = 'PERF_VP_HOLDER_JWK (P-256 private JWK with d/x/y) and PERF_VP_CREDENTIAL are not set; see perf/env.example';
+} else if (!VERIFIER) {
+    SKIP = 'VERIFIER_BASE_URL is not set; point it at the verifier internal endpoint (see perf/env.example)';
 }
 
 const vpVerifyMs = new Trend('vp_verify_ms', true);
 const vpVerified = new Rate('vp_verified');
 
-export const options = {
+export const options = SKIP
+    ? { vus: 1, iterations: 1 } // no thresholds: a skip never fails the run
+    : {
     vus: Number(__ENV.PERF_VUS || 50),
     duration: __ENV.PERF_DURATION || '60s',
     thresholds: {
@@ -109,6 +119,10 @@ async function signES256(header, payload) {
 }
 
 export default async function () {
+    if (SKIP) {
+        console.log('SKIP: ' + SKIP);
+        return;
+    }
     // a thrown iteration must count as not verified, or an empty vp_verified
     // Rate would let the run pass its thresholds without posting any VP
     try {
