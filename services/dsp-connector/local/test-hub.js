@@ -91,7 +91,7 @@ const CR_TESTS = [
 const CR_EVIDENCE = {
     "TC-IAM-001": ["services/dsp-connector/orce/tests/flows/iam-issue-wstack.spec.js"],
     "TC-DCP-001": ["services/dsp-connector/orce/tests/flows/iam-verify-wstack.spec.js", "services/dsp-connector/orce/tests/flows/dsp-consumer-iam-gate.spec.js", "services/dsp-connector/orce/tests/flows/dsp-consumer-vp-auth.spec.js"],
-    "TC-ORC-001": [],
+    "TC-ORC-001": ["ops/acceptance/orce-idempotent.sh"],
     "TC-SCH-001": ["services/dsp-connector/orce/tests/flows/dsp-dataset-dcat.spec.js"],
     "TC-IAM-005": ["services/dsp-connector/orce/tests/flows/iam-issue-wstack.spec.js", "services/dsp-connector/orce/tests/flows/iam-admin-wstack.spec.js"],
     "TC-SSO-001": ["services/dsp-connector/orce/tests/flows/audit-correlation-id.spec.js", "services/guard/orce/tests/flows/guard-login.spec.js", "services/ai-insight-service/orce/tests/flows/auth.spec.js"],
@@ -101,12 +101,12 @@ const CR_EVIDENCE = {
     "TC-GOV-001": ["services/dsp-connector/orce/tests/flows/dsp-data-verify-harness.spec.js", "services/dsp-connector/orce/tests/flows/dsp-data-trino-harness.spec.js", "services/ai-insight-service/orce/tests/flows/opa-gate.spec.js", "services/ai-insight-service/orce/tests/flows/policy-rate-limit.spec.js", "services/ai-insight-service/orce/tests/flows/outputs.spec.js", "services/ai-insight-ui/orce/tests/flows/ui-negative.spec.js"],
     "TC-AI-003": ["services/dsp-connector/orce/tests/flows/route-gates.spec.js", "services/ai-insight-service/orce/tests/flows/negative.spec.js"],
     "TC-AUD-001": ["services/dsp-connector/orce/tests/flows/audit-correlation-id.spec.js", "services/ai-insight-service/orce/tests/flows/negative.spec.js"],
-    "NFR-ICAM-01": [],
-    "NFR-ICAM-02": [],
-    "NFR-ICAM-03": [],
-    "NFR-ICAM-04": [],
-    "NFR-ICAM-05": [],
-    "QA-01": [],
+    "NFR-ICAM-01": ["ops/acceptance/tls-scan.sh"],
+    "NFR-ICAM-02": ["perf/k6/vp-verify.js"],
+    "NFR-ICAM-03": ["ops/acceptance/failover-probe.sh"],
+    "NFR-ICAM-04": ["schemas/credentials/tools/check-minimisation.py"],
+    "NFR-ICAM-05": ["ops/license-check.sh"],
+    "QA-01": ["ops/acceptance/check-traceability.py"],
 };
 
 // for criteria that are validated by human review (not executable tests),
@@ -218,6 +218,9 @@ function extraSuites() {
         ? fs.readdirSync(negTests).filter((f) => f.endsWith(".spec.js")).sort().map((f) => "ops/negative/tests/" + f)
         : [];
     return [
+        { file: "ops/license-check.sh", cmd: "bash", args: ["ops/license-check.sh"], cwd: REPO, kind: "exit" },
+        { file: "schemas/credentials/tools/check-minimisation.py", cmd: "python3", args: ["schemas/credentials/tools/check-minimisation.py"], cwd: REPO, kind: "exit" },
+        { file: "ops/acceptance/check-traceability.py", cmd: "python3", args: ["ops/acceptance/check-traceability.py"], cwd: REPO, kind: "exit" },
         { file: "ops/negative/check_catalogue.py", cmd: "python3", args: ["ops/negative/check_catalogue.py"], cwd: REPO, kind: "exit" },
         { file: "ops/negative/tests (python unittest)", cmd: "python3", args: ["-m", "unittest", "discover", "-s", "ops/negative/tests", "-v"], cwd: REPO, kind: "unittest" },
         ...(nodeSpecs.length ? [{ file: "ops/negative/tests (node)", cmd: process.execPath, args: ["--test", "--test-reporter=tap", ...nodeSpecs], cwd: REPO, kind: "tap" }] : []),
@@ -437,9 +440,38 @@ function runLiveAcceptance() {
 async function runAcceptanceOnCluster() {
     const e2e = await runE2eLocally();
     const live = await runLiveAcceptance();
+    const probes = await Promise.all(TARGET_PROBES.map(runProbe));
+    live.criteria = live.criteria || {};
+    for (const pr of probes) {
+        const crit = TARGET_PROBES.find((t) => t.file === pr.file.replace("probe ", "")).criterion;
+        live.criteria[crit] = (live.criteria[crit] || []).concat([pr]);
+    }
     const report = { at: new Date().toISOString(), e2e, live };
     try { fs.writeFileSync(ACCEPT_REPORT, JSON.stringify(report, null, 2)); } catch (e) {}
     return report;
+}
+
+// cluster-target probes, run in acceptance mode (ACCEPT_RUN_LOCALLY=1):
+// each maps to its acceptance criterion
+const TARGET_PROBES = [
+    { criterion: "NFR-ICAM-01", file: "ops/acceptance/tls-scan.sh", cmd: "bash", args: ["ops/acceptance/tls-scan.sh"] },
+    { criterion: "NFR-ICAM-02", file: "perf/k6/vp-verify.js", cmd: "k6", args: ["run", "perf/k6/vp-verify.js"], env: { K6_TARGET: process.env.VP_VERIFY_URL || "" } },
+    { criterion: "NFR-ICAM-03", file: "ops/acceptance/failover-probe.sh", cmd: "bash", args: ["ops/acceptance/failover-probe.sh"] },
+    { criterion: "TC-ORC-001", file: "ops/acceptance/orce-idempotent.sh", cmd: "bash", args: ["ops/acceptance/orce-idempotent.sh"] },
+];
+
+function runProbe(probe) {
+    return new Promise((resolve) => {
+        const child = spawn(probe.cmd, probe.args, { cwd: REPO, env: { ...process.env, ...(probe.env || {}) } });
+        let out = "";
+        child.stdout.on("data", (c) => { out += c; });
+        child.stderr.on("data", (c) => { out += c; });
+        const timer = setTimeout(() => { child.kill("SIGTERM"); }, E2E_TIMEOUT_MS);
+        child.on("close", (code) => {
+            clearTimeout(timer);
+            resolve({ file: "probe " + probe.file, name: probe.criterion + " probe", status: code === 0 ? "pass" : "fail", output: out.slice(-500) });
+        });
+    });
 }
 
 function readAcceptanceReport() {
