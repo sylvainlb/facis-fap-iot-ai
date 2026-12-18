@@ -109,6 +109,17 @@ const CR_EVIDENCE = {
     "QA-01": [],
 };
 
+// for criteria that are validated by human review (not executable tests),
+// the UI shows the documents to review
+const CR_MANUAL = {
+    "NFR-ICAM-04": ["schemas/credentials/ (FapIotAiRoleCredential schema, examples)", "docs/icam/dsp-identity-profile.md"],
+    "NFR-ICAM-05": ["LICENSE", "NOTICE.md", ".github/workflows/sbom.yml", ".github/workflows/eclipse-dash.yml"],
+    "QA-01": ["docs/traceability-matrix.md", "docs/qa-self-assessment.md", "docs/test-strategy.md"],
+    "TC-PCM-001": ["docs/traceability-matrix.md (Blocked: PCM Cloud; deviation A4 in CR/Specifications)"],
+    "TC-ORC-001": ["docs/architecture/icam-flows.md (F0)", "services/dsp-connector/orce/flows/"],
+};
+const GITHUB_BLOB = "https://github.com/eclipse-xfsc/facis-fap-iot-ai/blob/main/";
+
 const E2E_REPORT = process.env.E2E_REPORT || path.join(REPO, "services/guard/local/e2e-report.json");
 const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
 // Local e2e run ON THE CLUSTER where the hub is deployed (validation cluster
@@ -452,6 +463,8 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
 </div>
 </div>
 <script>
+var CR_MANUAL = ${JSON.stringify(CR_MANUAL)};
+var GITHUB_BLOB = ${JSON.stringify(GITHUB_BLOB)};
 var TAB_TITLES = { contract: ['DSP contract demo', 'create, test and revoke a DSP contract between two organisations'], tests: ['CR01 full test run', 'CR01 acceptance criteria, validated by the automated test run'], login: ['Guard login e2e (CI)', 'guard login e2e report published by the CI job on a disposable cluster'] };
 function showTab(name) {
   document.querySelectorAll('.sidebar-item').forEach(function(b){ b.classList.toggle('sidebar-item--active', b.dataset.tab === name); });
@@ -484,9 +497,17 @@ function renderTests(s) {
     c.innerHTML = '';
   } else {
     var crows = s.contract.tests.map(function(x, i){
+      var manual = (window.CR_MANUAL && window.CR_MANUAL[x.id]) || [];
       var detail = (x.matched && x.matched.length)
         ? x.matched.map(function(m){ return '<div><span class="mono">' + m.file + '</span> - ' + m.name + ' ' + pill(m.status) + '</div>'; }).join('')
-        : '<div class="hint">no automated test mapped to this criterion: it requires the validation cluster or a manual review (see the traceability matrix)</div>';
+        : '<div class="hint">no automated test mapped to this criterion: it requires the validation cluster or a manual review</div>';
+      if (manual.length) {
+        detail += '<div style="margin-top:6px"><b>To validate (manual review):</b><br>' + manual.map(function(d){
+          var m = d.match(/^([^ ]+)\s*(.*)$/);
+          var path = m[1], label = m[2] || '';
+          return '<div>- <a href="' + window.GITHUB_BLOB + path + '" target="_blank" rel="noopener" class="mono">' + path + '</a> ' + label + '</div>';
+        }).join('') + '</div>';
+      }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
         '<td class="mono">' + x.id + '</td><td>' + x.name + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
         '<tr class="crit-detail" id="crit-' + i + '" style="display:none"><td></td><td colspan="3"><div style="padding:6px 0">' + detail + '</div></td></tr>';
