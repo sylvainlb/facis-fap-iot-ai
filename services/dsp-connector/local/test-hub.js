@@ -259,6 +259,20 @@ function runSpecSuite() {
         const extraResults = await Promise.all(extraSuites().map(runExtra));
         results.push(...extraResults);
         const tests = results.flatMap((r) => r.tests);
+        const contractTests = mapContractTests(tests);
+        // acceptance status comes from REAL runs on the cluster, not from the
+        // stubbed unit specs: when an e2e report exists (produced on the
+        // validation cluster), it overrides the criteria it covers
+        const e2e = readE2eReport();
+        if (e2e && e2e.checks && e2e.checks.length) {
+            const e2eRow = contractTests.find((t) => t.id === "TC-SSO-001");
+            if (e2eRow) {
+                e2eRow.status = e2e.fail ? "fail" : "pass";
+                e2eRow.counts = { pass: e2e.pass, fail: e2e.fail, todo: e2e.skipped };
+                e2eRow.matched = e2e.checks.map((c) => ({ file: "e2e on cluster (" + (e2e.command || "e2e.sh") + ")", name: c.name, status: c.ok ? "pass" : "fail" }));
+                e2eRow.source = "e2e report " + (e2e.finishedAt || e2e.at);
+            }
+        }
         return {
             startedAt,
             finishedAt: new Date().toISOString(),
@@ -267,7 +281,7 @@ function runSpecSuite() {
             pass: tests.filter((t) => t.status === "pass").length,
             fail: tests.filter((t) => t.status === "fail").length,
             skip: tests.filter((t) => t.status === "skip" || t.status === "todo").length,
-            contract: { tests: mapContractTests(tests) },
+            contract: { tests: contractTests },
             tests,
         };
     })();
@@ -522,7 +536,7 @@ function renderTests(s) {
         }).join('') + '</div>';
       }
       return '<tr class="crit" data-i="' + i + '" onclick="toggleCrit(' + i + ')" style="cursor:pointer">' +
-        '<td class="mono">' + x.id + '</td><td>' + x.name + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
+        '<td class="mono">' + x.id + '</td><td>' + x.name + (x.source ? ' <span class="hint" style="margin:0">' + x.source + '</span>' : '') + '</td><td>' + pill(x.status) + (x.counts && x.counts.todo ? ' <span class="hint" style="margin:0">(' + x.counts.todo + ' todo)</span>' : '') + '</td><td class="hint" style="margin:0">' + (x.matched ? x.matched.length : 0) + ' test(s)</td></tr>' +
         '<tr class="crit-detail" id="crit-' + i + '" style="display:none"><td></td><td colspan="3"><div style="padding:6px 0">' + detail + '</div></td></tr>';
     }).join('');
     c.innerHTML = '<table><tr><th>test id</th><th>contractual test</th><th>status</th><th></th></tr>' + crows + '</table>';
@@ -533,8 +547,8 @@ function renderTests(s) {
   if (!s.tests || !s.tests.length) { t.textContent = s.rawError ? s.rawError : ''; return; }
   var files = {};
   s.tests.forEach(function(x){ files[x.file] = true; });
-  t.textContent = s.total + ' technical tests executed across ' + Object.keys(files).length +
-    ' suites (flow specs + negative suite): ' + s.pass + ' pass, ' + s.fail + ' fail, ' + s.skip + ' skip';
+  t.textContent = s.total + ' unit-level checks executed across ' + Object.keys(files).length +
+    ' suites (flow specs + negative suite, external dependencies stubbed): ' + s.pass + ' pass, ' + s.fail + ' fail, ' + s.skip + ' skip';
 }
 async function runTests() {
   document.getElementById('testsSummary').textContent = 'running...';
