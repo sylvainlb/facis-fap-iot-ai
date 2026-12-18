@@ -110,10 +110,19 @@ const CR_EVIDENCE = {
 
 const E2E_REPORT = process.env.E2E_REPORT || path.join(REPO, "services/guard/local/e2e-report.json");
 const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
+// Local e2e run ON THE CLUSTER where the hub is deployed (validation cluster
+// only, behind the ICAM guard + NetworkPolicy): the hub spawns the e2e script
+// itself, parses its output and publishes the JSON report. Off by default.
+// Note: e2e.sh restarts the login provider and clears lockouts in its own
+// namespace (E2E_NAMESPACE) - never enable this against a production guard.
+const E2E_RUN_LOCALLY = process.env.E2E_RUN_LOCALLY === "1";
+const E2E_CMD = process.env.E2E_CMD || "bash services/guard/local/e2e.sh";
+const E2E_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MINUTES || 30) * 60 * 1000;
 
 let lastTests = null;
 let testsRunning = false;
 let lastE2eTrigger = null;
+let e2eRunning = false;
 
 function send(res, status, obj) {
     res.writeHead(status, { "content-type": "application/json" });
@@ -270,6 +279,55 @@ function mapContractTests(tests) {
     });
 }
 
+// parse the e2e script output ("  ok    <label>" / "  FAIL  <label>" /
+// "  skip  <label>" lines + the "N passed, M failed, K skipped" summary)
+function parseE2eOutput(out) {
+    const checks = [];
+    let pass = 0, fail = 0, skipped = 0;
+    for (const line of out.split("\n")) {
+        let m = line.match(/^\s+ok\s+(.+)$/);
+        if (m) { checks.push({ name: m[1].trim(), ok: true }); pass++; continue; }
+        m = line.match(/^\s+FAIL\s+(.+)$/);
+        if (m) { checks.push({ name: m[1].trim(), ok: false }); fail++; continue; }
+        m = line.match(/^\s+skip\s+(.+)$/);
+        if (m) { checks.push({ name: m[1].trim(), ok: true, skipped: true }); skipped++; }
+    }
+    return { checks, pass, fail, skipped };
+}
+
+// run the e2e script on this cluster, publish the JSON report to E2E_REPORT
+function runE2eLocally() {
+    return new Promise((resolve) => {
+        const startedAt = new Date().toISOString();
+        const child = spawn("bash", ["-c", E2E_CMD], {
+            cwd: REPO,
+            env: { ...process.env, BASE: process.env.E2E_BASE || process.env.BASE, NAMESPACE: process.env.E2E_NAMESPACE, KUBE_CONTEXT: process.env.E2E_KUBE_CONTEXT },
+        });
+        let out = "", err = "";
+        child.stdout.on("data", (c) => { out += c; });
+        child.stderr.on("data", (c) => { err += c; });
+        const timer = setTimeout(() => { child.kill("SIGTERM"); }, E2E_TIMEOUT_MS);
+        child.on("close", (code) => {
+            clearTimeout(timer);
+            const parsed = parseE2eOutput(out);
+            const report = {
+                at: startedAt,
+                finishedAt: new Date().toISOString(),
+                mode: "local-cluster",
+                command: E2E_CMD,
+                exitCode: code,
+                pass: parsed.pass,
+                fail: parsed.fail,
+                skipped: parsed.skipped,
+                checks: parsed.checks,
+                logTail: (out + err).slice(-4000),
+            };
+            try { fs.writeFileSync(E2E_REPORT, JSON.stringify(report, null, 2)); } catch (e) { report.writeError = e.message; }
+            resolve(report);
+        });
+    });
+}
+
 function readE2eReport() {
     try {
         return JSON.parse(fs.readFileSync(E2E_REPORT, "utf8"));
@@ -382,9 +440,11 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
       <section class="card">
         <h2>Guard login e2e - run by CI on a disposable cluster, this page shows its report</h2>
         <div>
-          <button class="action primary" onclick="loadE2e()">Refresh e2e report</button>
-          ${E2E_TRIGGER_URL ? '<button class="action" onclick="triggerE2e()">Trigger e2e run (CI)</button>' : ''}
-          <span id="e2eTrigger" class="hint">${E2E_TRIGGER_URL ? '' : 'CI trigger not configured (E2E_TRIGGER_URL): this page only shows the last published report'}</span>
+          ${E2E_RUN_LOCALLY
+            ? '<button class="action primary" onclick="triggerE2e()">Run e2e on this cluster</button>'
+            : '<button class="action primary" onclick="loadE2e()">Refresh e2e report</button>'}
+          ${(!E2E_RUN_LOCALLY && E2E_TRIGGER_URL) ? '<button class="action" onclick="triggerE2e()">Trigger e2e run (CI)</button>' : ''}
+          <span id="e2eTrigger" class="hint">${E2E_RUN_LOCALLY ? 'runs the e2e script on this cluster (validation cluster only, behind the ICAM guard)' : (E2E_TRIGGER_URL ? '' : 'no e2e runner configured (E2E_RUN_LOCALLY / E2E_TRIGGER_URL): this page only shows the last published report')}</span>
         </div>
         <div id="e2eStatus" class="hint">loading last report...</div>
         <div id="e2eTable"></div>
@@ -473,8 +533,10 @@ async function loadE2e() {
   renderE2e(r.status === 200 ? r.body : null, null);
 }
 async function triggerE2e() {
+  document.getElementById('e2eTrigger').textContent = 'e2e running (can take ~20 min)...';
   var r = await req('/api/e2e/run', { method: 'POST' });
-  document.getElementById('e2eTrigger').textContent = 'HTTP ' + r.status + ': ' + JSON.stringify(r.body);
+  document.getElementById('e2eTrigger').textContent = 'HTTP ' + r.status;
+  renderE2e(r.status === 200 ? r.body : null, null);
 }
 loadTestsLast();
 loadE2e();
@@ -519,6 +581,16 @@ const server = http.createServer(async (req, res) => {
             return send(res, 200, rep);
         }
         if (req.method === "POST" && p === "/api/e2e/run") {
+            if (E2E_RUN_LOCALLY) {
+                if (e2eRunning) return send(res, 409, { error: "an e2e run is already in progress" });
+                e2eRunning = true;
+                try {
+                    lastE2eTrigger = await runE2eLocally();
+                    return send(res, 200, lastE2eTrigger);
+                } finally {
+                    e2eRunning = false;
+                }
+            }
             if (!E2E_TRIGGER_URL) {
                 lastE2eTrigger = { at: new Date().toISOString(), status: "not configured: set E2E_TRIGGER_URL to the CI endpoint" };
                 return send(res, 202, lastE2eTrigger);
