@@ -465,12 +465,26 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
 <script>
 var CR_MANUAL = ${JSON.stringify(CR_MANUAL)};
 var GITHUB_BLOB = ${JSON.stringify(GITHUB_BLOB)};
-var TAB_TITLES = { contract: ['DSP contract demo', 'create, test and revoke a DSP contract between two organisations'], tests: ['CR01 full test run', 'CR01 acceptance criteria, validated by the automated test run'], login: ['Guard login e2e (CI)', 'guard login e2e report published by the CI job on a disposable cluster'] };
+var TAB_TITLES = { contract: ['DSP contract demo', ''], tests: ['CR01 full test run', 'CR01 acceptance criteria, validated by the automated test run'], login: ['Guard login e2e (CI)', 'guard login e2e report published by the CI job on a disposable cluster'] };
+function contractSub(opa) {
+  return 'create, test and revoke a DSP contract between two organisations - OPA: ' + opa +
+    ' - Org1 City (data owner) did:web:facis.city.example - Org2 Energy Coop (consumer) did:web:facis.energy-coop.example' +
+    ' - dataset: dataset:facis:net-grid-hourly (gold.net_grid_hourly)';
+}
 function showTab(name) {
   document.querySelectorAll('.sidebar-item').forEach(function(b){ b.classList.toggle('sidebar-item--active', b.dataset.tab === name); });
   document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('active', t.id === 'tab-' + name); });
   document.getElementById('topbarTitle').textContent = TAB_TITLES[name][0];
-  document.getElementById('topbarSub').textContent = TAB_TITLES[name][1];
+  document.getElementById('topbarSub').textContent = TAB_TITLES[name][1] || (name === 'contract' ? contractSub('checking...') : '');
+  if (name === 'contract') refreshOpaStatus();
+}
+async function refreshOpaStatus() {
+  try {
+    var r = await req('/demo/health');
+    document.getElementById('topbarSub').textContent = contractSub(r.body && r.body.opa ? r.body.opa : 'UNREACHABLE');
+  } catch (e) {
+    document.getElementById('topbarSub').textContent = contractSub('UNREACHABLE');
+  }
 }
 async function req(path, opts) {
   opts = opts || {};
@@ -560,6 +574,7 @@ async function triggerE2e() {
 }
 loadTestsLast();
 loadE2e();
+refreshOpaStatus();
 </script></html>`;
 
 const server = http.createServer(async (req, res) => {
