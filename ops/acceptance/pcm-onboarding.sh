@@ -28,6 +28,18 @@ keycloak_url="${KEYCLOAK_URL:-https://auth.${domain}}"
 
 fail=0
 
+# SKIP when PCM Cloud is not deployed here (it is a separate delivery,
+# eclipse-xfsc/deployment#19): the probe then runs on the validation cluster.
+# Deployed-but-not-ready components stay a FAIL, only a total absence skips.
+pcm_found=0
+if [ -n "$ctx" ]; then
+    pcm_found="$(kubectl --context "$ctx" -n "$ns" get deploy -o name 2>/dev/null | grep -cE "($(echo "$components" | tr ' ' '|'))" || true)"
+fi
+if [ "${pcm_found:-0}" -eq 0 ] && [ -z "${DOMAIN:-}" ] && [ -z "${WALLET_URL:-}" ] && [ -z "${KEYCLOAK_URL:-}" ]; then
+    echo "SKIP: no PCM Cloud in namespace $ns of ${ctx:-<no context>} and no DOMAIN/WALLET_URL/KEYCLOAK_URL set; TC-PCM-001 is blocked on the PCM Cloud delivery and runs on the validation cluster"
+    exit 0
+fi
+
 # 1. PCM Cloud components deployed and ready in the tenant namespace
 if [ -n "$ctx" ]; then
     deploys="$(kubectl --context "$ctx" -n "$ns" get deploy -o json 2>/dev/null)" || deploys='{"items":[]}'
