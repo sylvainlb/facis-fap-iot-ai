@@ -679,6 +679,9 @@ function pill(status) {
   var cls = status === 'pass' ? 'pass' : (status === 'fail' ? 'fail' : 'skip');
   return '<span class="pill ' + cls + '">' + status + '</span>';
 }
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 function pillWithReason(x) {
   return pill(x.status) + (x.reason ? ' <span class="hint" style="margin:0">' + x.reason + '</span>' : '');
 }
@@ -744,11 +747,22 @@ function renderE2e(rep, trigger) {
   if (trigger) tr.textContent = 'trigger: ' + JSON.stringify(trigger);
   var t = document.getElementById('e2eTable');
   if (rep && rep.checks && rep.checks.length) {
-    t.innerHTML = '<table><tr><th>check</th><th>status</th></tr>' + rep.checks.map(function(c){
-      return '<tr><td>' + c.name + '</td><td>' + pill(c.ok ? 'pass' : 'fail') + '</td></tr>';
-    }).join('') + '</table>';
+    t.innerHTML = '<table><tr><th>check</th><th>status</th></tr>' + rep.checks.map(function(c, i){
+      var status = c.skipped ? 'skip' : (c.ok ? 'pass' : 'fail');
+      var detail = '(no raw log stored in this report)';
+      if (rep.logTail && c.name) {
+        var lines = rep.logTail.split('\n').filter(function(l){ return l.indexOf(c.name) !== -1; });
+        detail = lines.length ? lines.join('\n') : '(no raw log line matched this check name)';
+      }
+      return '<tr class="crit" onclick="toggleCrit(\'e2e' + i + '\')" style="cursor:pointer">' +
+        '<td>' + escapeHtml(c.name) + '</td><td>' + pill(status) + '</td></tr>' +
+        '<tr class="crit-detail" id="crit-e2e' + i + '" style="display:none"><td></td><td colspan="2">' +
+        '<pre class="fileview" style="display:block">' + escapeHtml(detail) + '</pre></td></tr>';
+    }).join('') + '</table>' +
+    (rep.logTail ? '<div style="margin-top:8px"><a href="#" onclick="toggleCrit(\'e2elog\');return false">show full log tail</a>' +
+      '<pre class="fileview" id="crit-e2elog">' + escapeHtml(rep.logTail) + '</pre></div>' : '');
   } else if (rep && rep.failures && rep.failures.length) {
-    t.innerHTML = '<pre>' + rep.failures.join('\\n') + '</pre>';
+    t.innerHTML = '<pre>' + escapeHtml(rep.failures.join('\n')) + '</pre>';
   } else t.innerHTML = '';
 }
 async function loadE2e() {
