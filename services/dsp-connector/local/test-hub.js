@@ -130,9 +130,11 @@ const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
 const E2E_RUN_LOCALLY = process.env.E2E_RUN_LOCALLY === "1";
 const E2E_CMD = process.env.E2E_CMD || "bash services/guard/local/e2e.sh";
 const E2E_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MINUTES || 30) * 60 * 1000;
-// Acceptance run ON THE CLUSTER (validation cluster only): e2e login +
-// live negative suite against the deployed target. Off by default.
-const ACCEPT_RUN_LOCALLY = process.env.ACCEPT_RUN_LOCALLY === "1";
+// Acceptance probes run WHEREVER the hub runs: on the dev machine they target
+// the local cluster/endpoints (kind context, http://127.0.0.1:...), on the
+// validation cluster the same probes target the client endpoints. Endpoints
+// come from env vars (NEG_TARGET, TLS_ENDPOINTS, VERIFIER_BASE_URL, KUBE_CONTEXT,
+// NAMESPACE, E2E_BASE); the defaults below are the local ones.
 const NEG_TARGET = process.env.NEG_TARGET || "";
 const NEG_REPORT_DIR = process.env.NEG_REPORT_DIR || path.join(REPO, "ops/negative/.report");
 const ACCEPT_REPORT = process.env.ACCEPT_REPORT || path.join(REPO, "services/guard/local/acceptance-report.json");
@@ -436,9 +438,11 @@ function runLiveAcceptance() {
     });
 }
 
-// run the full acceptance battery on this cluster: e2e login + live probes
+// run the acceptance battery on the machine/cluster the hub runs on:
+// e2e login (only when E2E_RUN_LOCALLY=1, it is slow and restarts the login
+// provider) + live negative suite + live probes against the local endpoints
 async function runAcceptanceOnCluster() {
-    const e2e = await runE2eLocally();
+    const e2e = E2E_RUN_LOCALLY ? await runE2eLocally() : { skipped: "e2e disabled (E2E_RUN_LOCALLY unset); use the Guard login e2e tab" };
     const live = await runLiveAcceptance();
     const probes = await Promise.all(TARGET_PROBES.map(runProbe));
     live.criteria = live.criteria || {};
@@ -451,11 +455,11 @@ async function runAcceptanceOnCluster() {
     return report;
 }
 
-// cluster-target probes, run in acceptance mode (ACCEPT_RUN_LOCALLY=1):
+// live probes against the endpoints of the machine/cluster the hub runs on;
 // each maps to its acceptance criterion
 const TARGET_PROBES = [
     { criterion: "NFR-ICAM-01", file: "ops/acceptance/tls-scan.sh", cmd: "bash", args: ["ops/acceptance/tls-scan.sh"] },
-    { criterion: "NFR-ICAM-02", file: "perf/k6/vp-verify.js", cmd: "k6", args: ["run", "perf/k6/vp-verify.js"], env: { K6_TARGET: process.env.VP_VERIFY_URL || "" } },
+    { criterion: "NFR-ICAM-02", file: "perf/k6/vp-verify.js", cmd: "k6", args: ["run", "perf/k6/vp-verify.js"], env: { K6_TARGET: process.env.VP_VERIFY_URL || "", VERIFIER_BASE_URL: process.env.VERIFIER_BASE_URL || "http://127.0.0.1:28083" } },
     { criterion: "NFR-ICAM-03", file: "ops/acceptance/failover-probe.sh", cmd: "bash", args: ["ops/acceptance/failover-probe.sh"] },
     { criterion: "TC-ORC-001", file: "ops/acceptance/orce-idempotent.sh", cmd: "bash", args: ["ops/acceptance/orce-idempotent.sh"] },
 ];
@@ -578,7 +582,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
         <h2>CR01 acceptance criteria - status after the test run</h2>
         <div>
           <button class="action primary" onclick="runTests()">Run tests</button>
-          ${ACCEPT_RUN_LOCALLY ? '<button class="action" onclick="runAcceptance()">Run acceptance tests on this cluster (e2e + live probes)</button>' : ''}
+          <button class="action" onclick="runAcceptance()">Run acceptance probes here (e2e + live probes on this machine/cluster)</button>
           <span id="testsSummary" class="hint">no run yet</span>
         </div>
         <div id="contractTable"></div>
@@ -762,7 +766,6 @@ const server = http.createServer(async (req, res) => {
             return send(res, 200, rep);
         }
         if (req.method === "POST" && p === "/api/acceptance/run") {
-            if (!ACCEPT_RUN_LOCALLY) return send(res, 202, { status: "not configured: set ACCEPT_RUN_LOCALLY=1 on the validation cluster" });
             if (e2eRunning) return send(res, 409, { error: "a run is already in progress" });
             e2eRunning = true;
             try {
