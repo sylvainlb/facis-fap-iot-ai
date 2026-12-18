@@ -430,10 +430,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
           <span id="testsSummary" class="hint">no run yet</span>
         </div>
         <div id="contractTable"></div>
-        <details id="techDetails" style="margin-top:14px">
-          <summary class="hint" style="cursor:pointer">Technical test detail (per spec file, node --test)</summary>
-          <div id="testsTable"></div>
-        </details>
+        <div id="testsTable" class="hint" style="margin-top:14px"></div>
       </section>
     </div>
     <div id="tab-login" class="tab">
@@ -495,13 +492,14 @@ function renderTests(s) {
     }).join('');
     c.innerHTML = '<table><tr><th>test id</th><th>contractual test</th><th>status</th><th></th></tr>' + crows + '</table>';
   }
-  // collapsed by default: per-spec-file technical rows
+  // one-line overview of the technical run (per-criterion detail is in the
+  // clickable rows above)
   var t = document.getElementById('testsTable');
-  if (!s.tests || !s.tests.length) { t.innerHTML = s.rawError ? '<pre>' + s.rawError + '</pre>' : ''; return; }
-  var rows = s.tests.map(function(x){
-    return '<tr><td class="mono">' + x.file + '</td><td>' + x.name + '</td><td>' + pill(x.status) + '</td></tr>';
-  }).join('');
-  t.innerHTML = '<table><tr><th>test file</th><th>test case</th><th>status</th></tr>' + rows + '</table>';
+  if (!s.tests || !s.tests.length) { t.textContent = s.rawError ? s.rawError : ''; return; }
+  var files = {};
+  s.tests.forEach(function(x){ files[x.file] = true; });
+  t.textContent = s.total + ' technical tests executed across ' + Object.keys(files).length +
+    ' suites (flow specs + negative suite): ' + s.pass + ' pass, ' + s.fail + ' fail, ' + s.skip + ' skip';
 }
 async function runTests() {
   document.getElementById('testsSummary').textContent = 'running...';
