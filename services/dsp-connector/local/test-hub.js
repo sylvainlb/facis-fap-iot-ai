@@ -129,6 +129,12 @@ const E2E_TRIGGER_URL = process.env.E2E_TRIGGER_URL || "";
 const E2E_RUN_LOCALLY = process.env.E2E_RUN_LOCALLY === "1";
 const E2E_CMD = process.env.E2E_CMD || "bash services/guard/local/e2e.sh";
 const E2E_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MINUTES || 30) * 60 * 1000;
+// Acceptance run ON THE CLUSTER (validation cluster only): e2e login +
+// live negative suite against the deployed target. Off by default.
+const ACCEPT_RUN_LOCALLY = process.env.ACCEPT_RUN_LOCALLY === "1";
+const NEG_TARGET = process.env.NEG_TARGET || "";
+const NEG_REPORT_DIR = process.env.NEG_REPORT_DIR || path.join(REPO, "ops/negative/.report");
+const ACCEPT_REPORT = process.env.ACCEPT_REPORT || path.join(REPO, "services/guard/local/acceptance-report.json");
 
 let lastTests = null;
 let testsRunning = false;
@@ -263,6 +269,19 @@ function runSpecSuite() {
         // acceptance status comes from REAL runs on the cluster, not from the
         // stubbed unit specs: when an e2e report exists (produced on the
         // validation cluster), it overrides the criteria it covers
+        const accept = readAcceptanceReport();
+        if (accept && accept.live && accept.live.criteria) {
+            for (const [crit, rows] of Object.entries(accept.live.criteria)) {
+                const row = contractTests.find((t) => t.id === crit);
+                if (!row) continue;
+                const fails = rows.filter((r) => r.status === "fail").length;
+                const passes = rows.filter((r) => r.status === "pass").length;
+                row.status = fails ? "fail" : (passes ? "pass" : row.status);
+                row.counts = { pass: passes, fail: fails, todo: rows.filter((r) => r.status === "todo" || r.status === "skip").length };
+                row.matched = rows;
+                row.source = "live probes on cluster " + (accept.live.finishedAt || accept.live.at);
+            }
+        }
         const e2e = readE2eReport();
         if (e2e && e2e.checks && e2e.checks.length) {
             const e2eRow = contractTests.find((t) => t.id === "TC-SSO-001");
@@ -351,6 +370,79 @@ function runE2eLocally() {
             resolve(report);
         });
     });
+}
+
+// FR requirement -> acceptance criterion (from docs/traceability-matrix.md)
+const FR_TO_CRITERION = {
+    "FR-IAM-002": "TC-DCP-001", "FR-IAM-004": "TC-SCH-001", "FR-IAM-005": "TC-IAM-005",
+    "FR-IAM-006": "TC-SSO-001", "FR-DL-010": "TC-ACC-001", "FR-IAM-007": "TC-PCM-001",
+    "FR-IAM-008": "TC-SVC-001", "FR-DL-011": "TC-GOV-001", "FR-IAM-009": "TC-AI-003",
+    "FR-IAM-010": "TC-AUD-001", "FR-IAM-003": "TC-ORC-001",
+};
+
+// case id -> acceptance criteria it evidences (from ops/negative/cases.yaml)
+function caseCriteria() {
+    const map = {};
+    let text;
+    try { text = fs.readFileSync(path.join(REPO, "ops/negative/cases.yaml"), "utf8"); } catch (e) { return map; }
+    for (const block of text.split(/\n  - id: /).slice(1)) {
+        const id = block.split("\n", 1)[0].trim();
+        const rm = block.match(/requirements: \[([^\]]*)\]/);
+        if (!rm) continue;
+        const crits = rm[1].split(",").map((x) => x.trim()).filter(Boolean)
+            .map((r) => (/^(TC|NFR|QA)-/.test(r) ? r : FR_TO_CRITERION[r])).filter(Boolean);
+        if (crits.length) map[id] = crits;
+    }
+    return map;
+}
+
+// run the live negative suite against the deployed cluster target and map
+// its verdicts to the acceptance criteria
+function runLiveAcceptance() {
+    return new Promise((resolve) => {
+        if (!NEG_TARGET) { resolve({ skipped: "NEG_TARGET not set" }); return; }
+        const startedAt = new Date().toISOString();
+        const child = spawn("python3", ["ops/negative/run.py", "--target", NEG_TARGET, "--report", NEG_REPORT_DIR], { cwd: REPO, env: process.env });
+        let out = "", err = "";
+        child.stdout.on("data", (c) => { out += c; });
+        child.stderr.on("data", (c) => { err += c; });
+        const timer = setTimeout(() => { child.kill("SIGTERM"); }, E2E_TIMEOUT_MS);
+        child.on("close", (code) => {
+            clearTimeout(timer);
+            let results = [];
+            try {
+                const rep = JSON.parse(fs.readFileSync(path.join(NEG_REPORT_DIR, "results.json"), "utf8"));
+                results = rep.results || [];
+            } catch (e) { err += "no results.json: " + e.message; }
+            const verdictStatus = { PASS: "pass", FAILING: "fail", KNOWN_GAP: "todo", SKIP: "skip", NOT_WRITTEN: "not run" };
+            const byCase = {};
+            for (const r of results) {
+                const cid = r.case && (r.case.id || r.case.case_id) || r.id || r.case_id;
+                if (cid) byCase[cid] = { name: (r.case && (r.case.title || r.case.id)) || cid, status: verdictStatus[r.verdict] || "fail" };
+            }
+            const c2crit = caseCriteria();
+            const criteria = {};
+            for (const [cid, info] of Object.entries(byCase)) {
+                for (const crit of (c2crit[cid] || [])) {
+                    (criteria[crit] = criteria[crit] || []).push({ file: "live probe " + cid, name: info.name, status: info.status });
+                }
+            }
+            resolve({ at: startedAt, finishedAt: new Date().toISOString(), exitCode: code, counts: (results.length ? undefined : null), criteria, logTail: (out + err).slice(-3000) });
+        });
+    });
+}
+
+// run the full acceptance battery on this cluster: e2e login + live probes
+async function runAcceptanceOnCluster() {
+    const e2e = await runE2eLocally();
+    const live = await runLiveAcceptance();
+    const report = { at: new Date().toISOString(), e2e, live };
+    try { fs.writeFileSync(ACCEPT_REPORT, JSON.stringify(report, null, 2)); } catch (e) {}
+    return report;
+}
+
+function readAcceptanceReport() {
+    try { return JSON.parse(fs.readFileSync(ACCEPT_REPORT, "utf8")); } catch (e) { return null; }
 }
 
 function readE2eReport() {
@@ -452,6 +544,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
         <h2>CR01 acceptance criteria - status after the test run</h2>
         <div>
           <button class="action primary" onclick="runTests()">Run tests</button>
+          ${ACCEPT_RUN_LOCALLY ? '<button class="action" onclick="runAcceptance()">Run acceptance tests on this cluster (e2e + live probes)</button>' : ''}
           <span id="testsSummary" class="hint">no run yet</span>
         </div>
         <div id="contractTable"></div>
@@ -550,6 +643,12 @@ function renderTests(s) {
   t.textContent = s.total + ' unit-level checks executed across ' + Object.keys(files).length +
     ' suites (flow specs + negative suite, external dependencies stubbed): ' + s.pass + ' pass, ' + s.fail + ' fail, ' + s.skip + ' skip';
 }
+async function runAcceptance() {
+  document.getElementById('testsSummary').textContent = 'acceptance run on this cluster in progress (can take ~30 min)...';
+  var r = await req('/api/acceptance/run', { method: 'POST' });
+  document.getElementById('testsSummary').textContent = 'acceptance run done: HTTP ' + r.status + ' - reloading criteria...';
+  await runTests();
+}
 async function runTests() {
   document.getElementById('testsSummary').textContent = 'running...';
   var r = await req('/api/tests/run', { method: 'POST' });
@@ -626,6 +725,22 @@ const server = http.createServer(async (req, res) => {
         if (req.method === "GET" && p === "/api/e2e/last") {
             const rep = readE2eReport();
             if (!rep) return send(res, 404, { error: "no e2e report at " + E2E_REPORT });
+            return send(res, 200, rep);
+        }
+        if (req.method === "POST" && p === "/api/acceptance/run") {
+            if (!ACCEPT_RUN_LOCALLY) return send(res, 202, { status: "not configured: set ACCEPT_RUN_LOCALLY=1 on the validation cluster" });
+            if (e2eRunning) return send(res, 409, { error: "a run is already in progress" });
+            e2eRunning = true;
+            try {
+                lastE2eTrigger = await runAcceptanceOnCluster();
+                return send(res, 200, lastE2eTrigger);
+            } finally {
+                e2eRunning = false;
+            }
+        }
+        if (req.method === "GET" && p === "/api/acceptance/last") {
+            const rep = readAcceptanceReport();
+            if (!rep) return send(res, 404, { error: "no acceptance report at " + ACCEPT_REPORT });
             return send(res, 200, rep);
         }
         if (req.method === "POST" && p === "/api/e2e/run") {
