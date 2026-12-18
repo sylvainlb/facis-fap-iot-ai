@@ -498,7 +498,9 @@ function runProbe(probe) {
         const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, PROBE_TIMEOUT_MS);
         child.on("close", (code) => {
             clearTimeout(timer);
-            const status = timedOut ? "fail" : (code === 0 ? "pass" : "fail");
+            // probes print "SKIP: ..." and exit 0 when they have no target
+            // (local machine); a timeout or a real failure is a fail
+            const status = timedOut ? "fail" : (code === 0 ? (/^SKIP: /m.test(out) ? "skip" : "pass") : "fail");
             const output = (timedOut ? "TIMEOUT after " + Math.round(PROBE_TIMEOUT_MS / 60000) + " min\n" : "") + out.slice(-500);
             resolve({ file: "probe " + probe.file, name: probe.criterion + " probe", status, output });
         });
