@@ -178,10 +178,25 @@ Environment variables on the cluster:
 | `E2E_TIMEOUT_MINUTES` | e2e timeout (default 30) |
 | `E2E_REPORT` | where the e2e JSON report is written and read back |
 | `E2E_TRIGGER_URL` | optional CI endpoint for pre-validation runs on a throwaway kind cluster |
-| `ACCEPT_RUN_LOCALLY=1` | enables "Run acceptance tests on this cluster" on the CR01 page: e2e login + live negative suite against the deployed target, results merged into the criteria rows |
 | `NEG_TARGET` | target env file for the live suite (`ops/negative/targets/<name>.env`) |
 | `NEG_REPORT_DIR` | where the live suite writes `results.json` (default `ops/negative/.report`) |
 | `ACCEPT_REPORT` | where the combined acceptance report is stored |
+
+The "Run acceptance probes here" button on the CR01 page is always available and
+runs the probes WHEREVER the hub runs: locally they target the local cluster
+(kind context, `http://127.0.0.1:...` endpoints), on the validation cluster the
+same probes target the client endpoints. Probe endpoints are configured with:
+
+| Variable | Used by | Local default | On the validation cluster |
+|---|---|---|---|
+| `KUBE_CONTEXT` / `NAMESPACE` | failover + ORCE probes | current kubectl context / `guard-local`, `facis` | client context and namespaces |
+| `E2E_BASE` | failover + e2e probe of the guard | `http://localhost:8444` | client guard URL |
+| `TLS_ENDPOINTS` or `NEG_TARGET` | TLS scan (NFR-ICAM-01) | derived from the local target file; plain-HTTP local endpoints are skipped | HTTPS client endpoints, all must answer TLS 1.3 |
+| `VERIFIER_BASE_URL` | k6 perf probe (NFR-ICAM-02) | `http://127.0.0.1:28083` | in-cluster verifier service URL |
+
+Probe results are merged into the criteria rows with their source, so the same
+page shows PASS/FAIL from real runs both locally and on the validation cluster
+(only the cluster run has contractual acceptance value). |
 
 RBAC: when `E2E_RUN_LOCALLY=1`, the hub pod's service account needs `kubectl`
 rights limited to the e2e namespace (the script restarts the login provider
