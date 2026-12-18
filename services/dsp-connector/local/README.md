@@ -178,6 +178,10 @@ Environment variables on the cluster:
 | `E2E_TIMEOUT_MINUTES` | e2e timeout (default 30) |
 | `E2E_REPORT` | where the e2e JSON report is written and read back |
 | `E2E_TRIGGER_URL` | optional CI endpoint for pre-validation runs on a throwaway kind cluster |
+| `ACCEPT_RUN_LOCALLY=1` | enables "Run acceptance tests on this cluster" on the CR01 page: e2e login + live negative suite against the deployed target, results merged into the criteria rows |
+| `NEG_TARGET` | target env file for the live suite (`ops/negative/targets/<name>.env`) |
+| `NEG_REPORT_DIR` | where the live suite writes `results.json` (default `ops/negative/.report`) |
+| `ACCEPT_REPORT` | where the combined acceptance report is stored |
 
 RBAC: when `E2E_RUN_LOCALLY=1`, the hub pod's service account needs `kubectl`
 rights limited to the e2e namespace (the script restarts the login provider
