@@ -577,6 +577,7 @@ const HUB = `<html lang="en"><head><meta charset="utf-8"><title>FACIS test hub</
  a.filelink{cursor:pointer;text-decoration:none;border-bottom:1px dashed var(--facis-primary);color:var(--facis-primary)}
  a.filelink:hover{text-decoration:none;border-bottom-style:solid}
  .fileview{display:none;margin-top:6px;max-height:340px;overflow:auto;background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:.6rem .75rem;font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:var(--facis-text)}
+ .logview{display:none;margin:4px 0 0;max-height:340px;overflow:auto;padding:0;background:none;border:none;font-family:var(--font-mono);font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;color:var(--facis-text);text-align:left}
  pre{background:var(--facis-surface-2);border:1px solid var(--facis-border);border-radius:var(--facis-radius-sm);padding:12px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;font-family:var(--font-mono)}
 </style></head><body>
 <div class="app-layout">
@@ -764,10 +765,10 @@ function renderE2e(rep, trigger) {
       return '<tr class="crit" onclick="toggleCrit(&quot;e2e&quot; + ' + i + ')" style="cursor:pointer">' +
         '<td>' + escapeHtml(c.name) + '</td><td>' + pill(status) + '</td></tr>' +
         '<tr class="crit-detail" id="crit-e2e' + i + '" style="display:none"><td></td><td colspan="2">' +
-        '<pre class="fileview" style="display:block">' + escapeHtml(detail) + '</pre></td></tr>';
+        '<pre class="logview" style="display:block">' + escapeHtml(detail) + '</pre></td></tr>';
     }).join('') + '</table>' +
     (rep.logTail ? '<div style="margin-top:8px"><a href="#" onclick="toggleCrit(&quot;e2elog&quot;);return false">show full log tail</a>' +
-      '<pre class="fileview" id="crit-e2elog">' + escapeHtml(rep.logTail) + '</pre></div>' : '');
+      '<pre class="logview" id="crit-e2elog">' + escapeHtml(rep.logTail) + '</pre></div>' : '');
   } else if (rep && rep.failures && rep.failures.length) {
     t.innerHTML = '<pre>' + escapeHtml(rep.failures.join('\\n')) + '</pre>';
   } else t.innerHTML = '';
