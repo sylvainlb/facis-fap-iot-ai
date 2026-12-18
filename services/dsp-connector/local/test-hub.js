@@ -758,18 +758,18 @@ function renderE2e(rep, trigger) {
       var status = c.skipped ? 'skip' : (c.ok ? 'pass' : 'fail');
       var detail = '(no raw log stored in this report)';
       if (rep.logTail && c.name) {
-        var lines = rep.logTail.split('\n').filter(function(l){ return l.indexOf(c.name) !== -1; });
-        detail = lines.length ? lines.join('\n') : '(no raw log line matched this check name)';
+        var lines = rep.logTail.split('\\n').filter(function(l){ return l.indexOf(c.name) !== -1; });
+        detail = lines.length ? lines.join('\\n') : '(no raw log line matched this check name)';
       }
-      return '<tr class="crit" onclick="toggleCrit(\'e2e' + i + '\')" style="cursor:pointer">' +
+      return '<tr class="crit" onclick="toggleCrit(&quot;e2e&quot; + i)" style="cursor:pointer">' +
         '<td>' + escapeHtml(c.name) + '</td><td>' + pill(status) + '</td></tr>' +
         '<tr class="crit-detail" id="crit-e2e' + i + '" style="display:none"><td></td><td colspan="2">' +
         '<pre class="fileview" style="display:block">' + escapeHtml(detail) + '</pre></td></tr>';
     }).join('') + '</table>' +
-    (rep.logTail ? '<div style="margin-top:8px"><a href="#" onclick="toggleCrit(\'e2elog\');return false">show full log tail</a>' +
+    (rep.logTail ? '<div style="margin-top:8px"><a href="#" onclick="toggleCrit(&quot;e2elog&quot;);return false">show full log tail</a>' +
       '<pre class="fileview" id="crit-e2elog">' + escapeHtml(rep.logTail) + '</pre></div>' : '');
   } else if (rep && rep.failures && rep.failures.length) {
-    t.innerHTML = '<pre>' + escapeHtml(rep.failures.join('\n')) + '</pre>';
+    t.innerHTML = '<pre>' + escapeHtml(rep.failures.join('\\n')) + '</pre>';
   } else t.innerHTML = '';
 }
 async function loadE2e() {
