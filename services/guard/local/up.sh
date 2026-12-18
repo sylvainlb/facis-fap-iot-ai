@@ -78,7 +78,7 @@ k rollout status deployment/guard-policy --timeout 120s >/dev/null
 k rollout status deployment/guard-edge --timeout 120s >/dev/null
 
 echo "== port-forward http://localhost:8444 -> guard-edge"
-pkill -f "port-forward -n ${ns} svc/guard-edge" 2>/dev/null || true
+pkill -f "port-forward.*svc/guard-edge" 2>/dev/null || true
 nohup kubectl --context "${ctx}" port-forward -n "${ns}" svc/guard-edge 8444:8080 > "${TMPDIR:-/tmp}/guard-edge-port-forward.log" 2>&1 &
 for _ in $(seq 1 20); do curl -sf -o /dev/null http://localhost:8444/.well-known/openid-configuration && break; sleep 1; done
 curl -sf http://localhost:8444/.well-known/openid-configuration | grep -q '"issuer":"http://localhost:8444/"' \
